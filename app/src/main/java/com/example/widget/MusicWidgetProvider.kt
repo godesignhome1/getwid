@@ -1,0 +1,215 @@
+package com.example.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import com.example.MainActivity
+import com.example.R
+import com.example.media.MusicStateHolder
+import com.example.model.FrameStyle
+import com.example.model.formatRemainingTime
+import com.example.model.formatTrackTime
+
+class MusicWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        MusicStateHolder.ensureInitialized(context)
+        for (appWidgetId in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        MusicStateHolder.ensureInitialized(context)
+        updateSingleWidget(context, appWidgetManager, appWidgetId)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        MusicStateHolder.ensureInitialized(context)
+        when (intent.action) {
+            ACTION_PLAY_PAUSE -> MusicStateHolder.togglePlayPause(context)
+            ACTION_NEXT -> MusicStateHolder.skipToNext(context)
+            ACTION_PREV -> MusicStateHolder.skipToPrevious(context)
+            ACTION_TOGGLE_FAVORITE -> MusicStateHolder.toggleFavorite(context)
+            ACTION_SHARE -> MusicStateHolder.shareCurrentTrack(context)
+        }
+    }
+
+    companion object {
+        const val ACTION_PLAY_PAUSE = "com.example.widget.ACTION_PLAY_PAUSE"
+        const val ACTION_NEXT = "com.example.widget.ACTION_NEXT"
+        const val ACTION_PREV = "com.example.widget.ACTION_PREV"
+        const val ACTION_TOGGLE_FAVORITE = "com.example.widget.ACTION_TOGGLE_FAVORITE"
+        const val ACTION_SHARE = "com.example.widget.ACTION_SHARE"
+
+        fun updateAllWidgets(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, MusicWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(component)
+            if (ids.isEmpty()) return
+            for (id in ids) {
+                updateSingleWidget(context, manager, id)
+            }
+        }
+
+        fun requestPinWidget(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            val manager = AppWidgetManager.getInstance(context)
+            if (!manager.isRequestPinAppWidgetSupported) return false
+            val provider = ComponentName(context, MusicWidgetProvider::class.java)
+            return runCatching {
+                manager.requestPinAppWidget(provider, null, null)
+            }.getOrDefault(false)
+        }
+
+        private fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            val state = MusicStateHolder.playbackState.value
+            val config = MusicStateHolder.widgetConfig.value
+            val track = state.currentTrack
+
+            val views = RemoteViews(context.packageName, R.layout.widget_music_2x1)
+
+            // Outer frame style
+            val outerBg = when (config.frameStyle) {
+                FrameStyle.SMOKED_DARK -> R.drawable.widget_glass_outer_dark
+                FrameStyle.FROSTED_LIGHT -> R.drawable.widget_glass_outer_light
+                FrameStyle.FRAMELESS -> R.drawable.widget_glass_outer_none
+            }
+            views.setInt(R.id.widget_outer_frame, "setBackgroundResource", outerBg)
+            val padPx = if (config.frameStyle == FrameStyle.FRAMELESS) {
+                0
+            } else {
+                (7 * context.resources.displayMetrics.density).toInt()
+            }
+            views.setViewPadding(R.id.widget_outer_frame, padPx, padPx, padPx, padPx)
+
+            // Rendered 2:1 cover artwork & circular artist avatar
+            val coverBmp = WidgetBitmapRenderer.renderArtworkBitmap(context, state, config)
+            views.setImageViewBitmap(R.id.widget_artwork_bg, coverBmp)
+
+            if (config.showArtistAvatar) {
+                views.setViewVisibility(R.id.widget_artist_avatar, View.VISIBLE)
+                val avatarBmp = WidgetBitmapRenderer.renderCircularArtistAvatar(context, state, config)
+                views.setImageViewBitmap(R.id.widget_artist_avatar, avatarBmp)
+            } else {
+                views.setViewVisibility(R.id.widget_artist_avatar, View.GONE)
+            }
+
+            // Primary & secondary labels in artist pill (artist + @handle or album)
+            views.setTextViewText(R.id.widget_primary_text, track.artist)
+            views.setTextViewText(
+                R.id.widget_secondary_text,
+                if (config.showTrackTitleFirst) track.album else track.artistHandle
+            )
+
+            // Top right glass action visibility
+            views.setViewVisibility(
+                R.id.widget_btn_share,
+                if (config.showShareButton) View.VISIBLE else View.GONE
+            )
+            views.setViewVisibility(
+                R.id.widget_btn_favorite,
+                if (config.showFavoriteButton) View.VISIBLE else View.GONE
+            )
+            views.setImageViewResource(
+                R.id.widget_btn_favorite,
+                if (state.isCurrentFavorite) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart_outline
+            )
+
+            // Track title (left) + remaining/total time (right) & progress bar
+            views.setTextViewText(R.id.widget_track_title, track.title)
+            val rightTime = if (config.showRemainingTime) {
+                formatRemainingTime(state.positionMs, state.durationMs)
+            } else {
+                formatTrackTime(state.durationMs)
+            }
+            views.setTextViewText(R.id.widget_time_remaining, rightTime)
+            val progressValue = (state.progressFraction * 1000f).toInt().coerceIn(0, 1000)
+            views.setProgressBar(R.id.widget_progress_bar, 1000, progressValue, false)
+
+            // Play/Pause icon
+            views.setImageViewResource(
+                R.id.widget_btn_play_pause,
+                if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+            )
+
+            // Click PendingIntents
+            views.setOnClickPendingIntent(
+                R.id.widget_artist_pill,
+                openAppPendingIntent(context)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_play_pause,
+                actionPendingIntent(context, ACTION_PLAY_PAUSE, 101)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_prev,
+                actionPendingIntent(context, ACTION_PREV, 102)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_next,
+                actionPendingIntent(context, ACTION_NEXT, 103)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_favorite,
+                actionPendingIntent(context, ACTION_TOGGLE_FAVORITE, 104)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_share,
+                actionPendingIntent(context, ACTION_SHARE, 105)
+            )
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun actionPendingIntent(
+            context: Context,
+            action: String,
+            requestCode: Int
+        ): PendingIntent {
+            val intent = Intent(context, MusicWidgetProvider::class.java).apply {
+                this.action = action
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun openAppPendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            return PendingIntent.getActivity(
+                context,
+                100,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+    }
+}

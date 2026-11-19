@@ -1,0 +1,81 @@
+<resources>
+    <string name="app_name">FramePlay</string>
+    <string name="widget_label_2x1">FramePlay 2:1</string>
+    <string name="widget_description">Widget musical 2:1 em vidro fosco com capa do álbum, foto do artista, progresso e controles de reprodução.</string>
+    <string name="notification_listener_label">FramePlay Controle de Mídia</string>
+
+    <!-- Navigation -->
+    <string name="nav_widget">Widget</string>
+    <string name="nav_style">Estilo</string>
+    <string name="nav_connect">Conexão</string>
+
+    <!-- Header & Status -->
+    <string name="studio_subtitle">Widget Musical 2:1</string>
+    <string name="source_system">Player do Sistema</string>
+    <string name="source_local">Áudio Local</string>
+    <string name="source_preview">Player de Teste</string>
+    <string name="btn_add_widget">Fixar 2:1</string>
+    <string name="btn_add_widget_full">Adicionar Widget 2:1 à Tela Inicial</string>
+
+    <!-- Accessibility / Content Descriptions -->
+    <string name="cd_album_cover">Capa do álbum atual</string>
+    <string name="cd_artist_avatar">Foto do artista</string>
+    <string name="cd_previous_track">Faixa anterior</string>
+    <string name="cd_play_track">Reproduzir música</string>
+    <string name="cd_pause_track">Pausar música</string>
+    <string name="cd_next_track">Próxima faixa</string>
+    <string name="cd_share_track">Compartilhar música</string>
+    <string name="cd_favorite_track">Favoritar música</string>
+    <string name="cd_unfavorite_track">Remover dos favoritos</string>
+
+    <!-- Widget Studio Screen -->
+    <string name="section_backdrop_preview">Fundo de visualização</string>
+    <string name="section_tracks">Faixas para testar o widget</string>
+    <string name="btn_import_audio">Importar áudio</string>
+    <string name="btn_custom_artwork">Capa e artista</string>
+    <string name="track_playing_badge">Tocando</string>
+    <string name="share_track_template">Ouvindo %1$s de %2$s no FramePlay</string>
+    <string name="share_chooser_title">Compartilhar música</string>
+
+    <!-- Style Customization Screen -->
+    <string name="section_layout_2x1">Proporção e Layout 2:1</string>
+    <string name="layout_immersive">Imersivo 2:1</string>
+    <string name="layout_immersive_desc">Capa em tela cheia como no modelo original</string>
+    <string name="layout_split">Capa Lateral</string>
+    <string name="layout_split_desc">Capa quadrada nítida à esquerda com controles</string>
+    <string name="section_frame_glass">Moldura e Vidro Fosco</string>
+    <string name="frame_smoked_dark">Vidro Fumê</string>
+    <string name="frame_frosted_light">Cristal Claro</string>
+    <string name="frame_none">Sem Borda</string>
+    <string name="label_corner_radius">Arredondamento dos cantos</string>
+    <string name="label_glass_opacity">Intensidade do vidro fosco</string>
+    <string name="section_widget_elements">Elementos no Widget</string>
+    <string name="toggle_artist_photo">Mostrar foto do artista</string>
+    <string name="toggle_share_button">Mostrar botão compartilhar</string>
+    <string name="toggle_favorite_button">Mostrar botão curtir</string>
+    <string name="toggle_remaining_time">Tempo restante (-1:21)</string>
+    <string name="toggle_title_first">Mostrar álbum abaixo do artista</string>
+    <string name="section_custom_media">Personalizar Capa e Foto do Artista</string>
+    <string name="btn_pick_cover">Escolher capa</string>
+    <string name="btn_pick_artist">Foto do artista</string>
+    <string name="btn_reset_artwork">Restaurar artes</string>
+
+    <!-- Connect Screen -->
+    <string name="connect_hero_title">Controle seu player favorito</string>
+    <string name="connect_hero_desc">Conecte o FramePlay às notificações de mídia do Android para exibir capa, artista e controlar Spotify, YouTube Music, Deezer e outros em tempo real.</string>
+    <string name="status_connected">Conectado ao sistema</string>
+    <string name="status_disconnected">Acesso pendente</string>
+    <string name="btn_open_notification_access">Ativar Acesso às Notificações</string>
+    <string name="btn_refresh_session">Atualizar Sessão</string>
+    <string name="active_player_prefix">Detectado: %1$s</string>
+    <string name="no_active_player">Nenhum player externo tocando agora</string>
+    <string name="section_pin_guide">Como adicionar na Tela Inicial</string>
+    <string name="pin_step_1">Toque em "Adicionar Widget 2:1" ou segure um espaço vazio na Tela Inicial.</string>
+    <string name="pin_step_2">Abra o menu Widgets e procure por FramePlay (tamanho 4×2 · proporção 2:1).</string>
+    <string name="pin_step_3">Arraste para a tela e redimensione livremente mantendo o formato panorâmico.</string>
+    <string name="msg_widget_pin_requested">Solicitação enviada! Confirme na Tela Inicial para fixar o widget 2:1.</string>
+    <string name="msg_widget_pin_manual">Seu launcher não suporta fixação automática. Segure a Tela Inicial → Widgets → FramePlay 2:1.</string>
+    <string name="msg_local_audio_loaded">Áudio importado: %1$s</string>
+    <string name="msg_artwork_updated">Arte atualizada no widget 2:1</string>
+    <string name="msg_artwork_reset">Artes originais restauradas</string>
+</resources>

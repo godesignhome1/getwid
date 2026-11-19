@@ -1,0 +1,6 @@
+{
+  "name": "FramePlay",
+  "description": "Widget musical 2:1 em vidro fosco com capa do álbum, foto do artista, progresso e controles de mídia ao vivo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
