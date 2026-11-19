@@ -23,9 +23,9 @@ import com.example.model.WidgetLayoutStyle
  */
 object WidgetBitmapRenderer {
 
-    private const val CANVAS_WIDTH = 800
-    private const val CANVAS_HEIGHT = 400
-    private const val AVATAR_SIZE = 112
+    private const val CANVAS_WIDTH = 560
+    private const val CANVAS_HEIGHT = 280
+    private const val AVATAR_SIZE = 96
 
     fun renderArtworkBitmap(
         context: Context,

@@ -75,8 +75,11 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             if (!manager.isRequestPinAppWidgetSupported) return false
             val provider = ComponentName(context, MusicWidgetProvider::class.java)
+            val extras = Bundle().apply {
+                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, buildRemoteViews(context))
+            }
             return runCatching {
-                manager.requestPinAppWidget(provider, null, null)
+                manager.requestPinAppWidget(provider, extras, null)
             }.getOrDefault(false)
         }
 
@@ -85,6 +88,10 @@ class MusicWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
+            appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context))
+        }
+
+        fun buildRemoteViews(context: Context): RemoteViews {
             val state = MusicStateHolder.playbackState.value
             val config = MusicStateHolder.widgetConfig.value
             val track = state.currentTrack
@@ -181,7 +188,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 actionPendingIntent(context, ACTION_SHARE, 105)
             )
 
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            return views
         }
 
         private fun actionPendingIntent(
