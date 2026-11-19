@@ -20,8 +20,11 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -32,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +78,7 @@ fun FramePlayApp(
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val widgetConfig by viewModel.widgetConfig.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val showFirstLaunchNotifDialog by viewModel.showFirstLaunchNotifDialog.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(StudioTab.WIDGET) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -123,6 +128,52 @@ fun FramePlayApp(
             context.startActivity(intent)
         }
         Unit
+    }
+
+    if (showFirstLaunchNotifDialog) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissNotificationPrompt,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_notif_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_notif_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissNotificationPrompt()
+                        openNotificationSettings()
+                    },
+                    modifier = Modifier.testTag("popup_enable_notifications_button")
+                ) {
+                    Text(text = stringResource(R.string.dialog_notif_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissNotificationPrompt,
+                    modifier = Modifier.testTag("popup_dismiss_notifications_button")
+                ) {
+                    Text(text = stringResource(R.string.dialog_notif_later))
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

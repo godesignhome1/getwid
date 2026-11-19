@@ -6,11 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import com.example.MainActivity
 import com.example.R
 import com.example.media.MusicStateHolder
 import com.example.model.FrameStyle
@@ -26,7 +26,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
     ) {
         MusicStateHolder.ensureInitialized(context)
         for (appWidgetId in appWidgetIds) {
-            updateSingleWidget(context, appWidgetManager, appWidgetId)
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            updateSingleWidget(context, appWidgetManager, appWidgetId, options)
         }
     }
 
@@ -38,7 +39,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         MusicStateHolder.ensureInitialized(context)
-        updateSingleWidget(context, appWidgetManager, appWidgetId)
+        updateSingleWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,6 +51,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             ACTION_PREV -> MusicStateHolder.skipToPrevious(context)
             ACTION_TOGGLE_FAVORITE -> MusicStateHolder.toggleFavorite(context)
             ACTION_SHARE -> MusicStateHolder.shareCurrentTrack(context)
+            ACTION_OPEN_PLAYER -> MusicStateHolder.openActivePlayer(context)
         }
     }
 
@@ -59,6 +61,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV = "com.example.widget.ACTION_PREV"
         const val ACTION_TOGGLE_FAVORITE = "com.example.widget.ACTION_TOGGLE_FAVORITE"
         const val ACTION_SHARE = "com.example.widget.ACTION_SHARE"
+        const val ACTION_OPEN_PLAYER = "com.example.widget.ACTION_OPEN_PLAYER"
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -66,7 +69,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
             for (id in ids) {
-                updateSingleWidget(context, manager, id)
+                val options = manager.getAppWidgetOptions(id)
+                updateSingleWidget(context, manager, id, options)
             }
         }
 
@@ -76,7 +80,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             if (!manager.isRequestPinAppWidgetSupported) return false
             val provider = ComponentName(context, MusicWidgetProvider::class.java)
             val extras = Bundle().apply {
-                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, buildRemoteViews(context))
+                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, buildRemoteViews(context, null))
             }
             return runCatching {
                 manager.requestPinAppWidget(provider, extras, null)
@@ -86,17 +90,46 @@ class MusicWidgetProvider : AppWidgetProvider() {
         private fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            options: Bundle?
         ) {
-            appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context))
+            appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, options))
         }
 
-        fun buildRemoteViews(context: Context): RemoteViews {
+        fun buildRemoteViews(context: Context, options: Bundle? = null): RemoteViews {
             val state = MusicStateHolder.playbackState.value
             val config = MusicStateHolder.widgetConfig.value
             val track = state.currentTrack
+            val density = context.resources.displayMetrics.density
 
             val views = RemoteViews(context.packageName, R.layout.widget_music_2x1)
+
+            // Enforce panoramic 2:1 aspect ratio using true current-orientation dimensions:
+            // Portrait uses (MIN_WIDTH, MAX_HEIGHT); Landscape uses (MAX_WIDTH, MIN_HEIGHT).
+            // Never shrink horizontally in portrait so the widget always fills the full 2:1 width.
+            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val availWidthDp = if (isLandscape) {
+                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) ?: 0
+            } else {
+                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            }
+            val availHeightDp = if (isLandscape) {
+                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            } else {
+                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+            }
+
+            if (availWidthDp > 0 && availHeightDp > 0) {
+                val idealHeightDp = availWidthDp / 2f
+                if (availHeightDp > idealHeightDp + 4f) {
+                    val vPadPx = (((availHeightDp - idealHeightDp) / 2f) * density).toInt().coerceAtLeast(0)
+                    views.setViewPadding(R.id.widget_root_container, 0, vPadPx, 0, vPadPx)
+                } else {
+                    views.setViewPadding(R.id.widget_root_container, 0, 0, 0, 0)
+                }
+            } else {
+                views.setViewPadding(R.id.widget_root_container, 0, 0, 0, 0)
+            }
 
             // Outer frame style
             val outerBg = when (config.frameStyle) {
@@ -108,7 +141,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val padPx = if (config.frameStyle == FrameStyle.FRAMELESS) {
                 0
             } else {
-                (7 * context.resources.displayMetrics.density).toInt()
+                (7 * density).toInt()
             }
             views.setViewPadding(R.id.widget_outer_frame, padPx, padPx, padPx, padPx)
 
@@ -162,11 +195,10 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
             )
 
-            // Click PendingIntents
-            views.setOnClickPendingIntent(
-                R.id.widget_artist_pill,
-                openAppPendingIntent(context)
-            )
+            // Clicking anywhere on the widget surface or artist pill opens the active music player
+            val openPlayerPending = actionPendingIntent(context, ACTION_OPEN_PLAYER, 100)
+            views.setOnClickPendingIntent(R.id.widget_artwork_bg, openPlayerPending)
+            views.setOnClickPendingIntent(R.id.widget_artist_pill, openPlayerPending)
             views.setOnClickPendingIntent(
                 R.id.widget_btn_play_pause,
                 actionPendingIntent(context, ACTION_PLAY_PAUSE, 101)
@@ -202,18 +234,6 @@ class MusicWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getBroadcast(
                 context,
                 requestCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-
-        private fun openAppPendingIntent(context: Context): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            return PendingIntent.getActivity(
-                context,
-                100,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

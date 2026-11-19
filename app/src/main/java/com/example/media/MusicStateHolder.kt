@@ -1,5 +1,6 @@
 package com.example.media
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,6 +10,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
 import android.view.KeyEvent
+import com.example.MainActivity
 import com.example.R
 import com.example.data.WidgetPreferencesRepository
 import com.example.model.DefaultPreviewTracks
@@ -52,6 +54,7 @@ object MusicStateHolder {
     private var prefsRepo: WidgetPreferencesRepository? = null
     private var audioEngine: AmbientAudioEngine? = null
     private var tickerJob: Job? = null
+    private var activeSessionActivity: PendingIntent? = null
 
     private var systemTransportActions: SystemTransportActions? = null
 
@@ -115,8 +118,10 @@ object MusicStateHolder {
         isPlaying: Boolean,
         packageName: String,
         appLabel: String,
-        albumArt: Bitmap?
+        albumArt: Bitmap?,
+        sessionActivity: PendingIntent? = null
     ) {
+        activeSessionActivity = sessionActivity
         // Stop internal preview audio when an external player takes over
         if (isPlaying) {
             audioEngine?.stopAll()
@@ -159,6 +164,7 @@ object MusicStateHolder {
     }
 
     fun clearSystemSession() {
+        activeSessionActivity = null
         if (_playbackState.value.source == MediaSource.SYSTEM_SESSION) {
             val fallback = _playbackState.value.tracks.firstOrNull() ?: DefaultPreviewTracks.first()
             _playbackState.update {
@@ -308,6 +314,42 @@ object MusicStateHolder {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(chooser) }
+    }
+
+    /**
+     * Opens the currently playing music app (e.g. YouTube Music, Spotify, Deezer).
+     * Falls back to FramePlay when playing built-in/local audio.
+     */
+    fun openActivePlayer(context: Context) {
+        ensureInitialized(context)
+        val state = _playbackState.value
+
+        if (state.source == MediaSource.SYSTEM_SESSION) {
+            // 1. Try the player's official Now Playing PendingIntent
+            val sent = runCatching {
+                activeSessionActivity?.send()
+                activeSessionActivity != null
+            }.getOrDefault(false)
+            if (sent) return
+
+            // 2. Fallback to launching the player app by its package name
+            val pkg = state.activePackageName
+            if (!pkg.isNullOrBlank()) {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (launchIntent != null) {
+                    runCatching { context.startActivity(launchIntent) }
+                    return
+                }
+            }
+        }
+
+        // 3. Fallback when using built-in/local player: open FramePlay
+        val appIntent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        runCatching { context.startActivity(appIntent) }
     }
 
     fun updateWidgetConfig(context: Context, transform: (WidgetConfig) -> WidgetConfig) {

@@ -78,4 +78,10 @@
     <string name="msg_local_audio_loaded">Áudio importado: %1$s</string>
     <string name="msg_artwork_updated">Arte atualizada no widget 2:1</string>
     <string name="msg_artwork_reset">Artes originais restauradas</string>
+
+    <!-- First-launch Notification Access Popup -->
+    <string name="dialog_notif_title">Conectar às notificações de mídia</string>
+    <string name="dialog_notif_message">Para mostrar a capa do álbum, foto do artista e controlar players como Spotify, YouTube Music e Deezer no widget 2:1, habilite o acesso às notificações para o FramePlay.</string>
+    <string name="dialog_notif_confirm">Habilitar acesso</string>
+    <string name="dialog_notif_later">Agora não</string>
 </resources>

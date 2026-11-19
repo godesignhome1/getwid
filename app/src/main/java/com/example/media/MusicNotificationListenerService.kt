@@ -157,7 +157,8 @@ class MusicNotificationListenerService : NotificationListenerService() {
             isPlaying = isPlaying,
             packageName = controller.packageName,
             appLabel = appLabel,
-            albumArt = artBitmap
+            albumArt = artBitmap,
+            sessionActivity = controller.sessionActivity
         )
     }
 

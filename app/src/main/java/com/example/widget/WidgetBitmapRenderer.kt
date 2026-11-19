@@ -17,9 +17,9 @@ import com.example.model.WidgetConfig
 import com.example.model.WidgetLayoutStyle
 
 /**
- * Renders high-DPI anti-aliased bitmaps for the 2:1 Android Home Screen Widget RemoteViews,
- * ensuring rounded corners, bottom contrast scrims, editorial split artwork, and circular
- * artist avatars look identical to the smoked-glass design across all Android versions.
+ * Renders crisp 2:1 artwork bitmaps and circular artist avatars for the home screen widget.
+ * Outer rounded corner clipping is delegated to hardware clipToOutline on widget_inner_root
+ * so artwork never overflows or loses its rounded corners on any launcher grid size.
  */
 object WidgetBitmapRenderer {
 
@@ -37,36 +37,24 @@ object WidgetBitmapRenderer {
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        val cornerPx = (config.cornerRadiusDp * 1.9f).coerceIn(28f, 68f)
-        val clipPath = Path().apply {
-            addRoundRect(
-                RectF(0f, 0f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT.toFloat()),
-                cornerPx,
-                cornerPx,
-                Path.Direction.CW
-            )
-        }
-        canvas.save()
-        canvas.clipPath(clipPath)
-
-        // Base warm obsidian fill
-        canvas.drawColor(Color.parseColor("#1B1816"))
+        canvas.drawColor(Color.parseColor("#1A1715"))
 
         if (rawCover != null) {
             if (config.layoutStyle == WidgetLayoutStyle.IMMERSIVE_2X1) {
                 drawCenterCrop(canvas, rawCover, RectF(0f, 0f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT.toFloat()), paint)
-                // Top subtle vignette for artist pill contrast
+
+                // Soft top vignette for artist pill & top button contrast
                 val topScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
-                        0f, 0f, 0f, CANVAS_HEIGHT * 0.38f,
-                        Color.argb(95, 14, 12, 11),
+                        0f, 0f, 0f, CANVAS_HEIGHT * 0.36f,
+                        Color.argb(90, 14, 12, 11),
                         Color.TRANSPARENT,
                         Shader.TileMode.CLAMP
                     )
                 }
-                canvas.drawRect(0f, 0f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT * 0.38f, topScrim)
+                canvas.drawRect(0f, 0f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT * 0.36f, topScrim)
 
-                // Bottom deep gradient scrim matching the reference aesthetic
+                // Smooth bottom scrim for track title, progress bar, and transport controls
                 val bottomScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
                         0f, CANVAS_HEIGHT * 0.36f, 0f, CANVAS_HEIGHT.toFloat(),
@@ -81,7 +69,7 @@ object WidgetBitmapRenderer {
                 }
                 canvas.drawRect(0f, CANVAS_HEIGHT * 0.36f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT.toFloat(), bottomScrim)
             } else {
-                // EDITORIAL_SPLIT_2X1: soft atmospheric backdrop + crisp rounded square album cover inset
+                // EDITORIAL_SPLIT_2X1: darkened atmospheric backdrop + borderless rounded square cover
                 drawCenterCrop(canvas, rawCover, RectF(0f, 0f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT.toFloat()), paint)
                 val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
@@ -93,40 +81,18 @@ object WidgetBitmapRenderer {
                 }
                 canvas.drawRect(0f, 0f, CANVAS_WIDTH.toFloat(), CANVAS_HEIGHT.toFloat(), veilPaint)
 
-                // Inset rounded square album cover on the left middle
-                val coverSize = 188f
-                val coverRect = RectF(28f, 112f, 28f + coverSize, 112f + coverSize)
+                val coverSize = 132f
+                val coverRect = RectF(20f, 78f, 20f + coverSize, 78f + coverSize)
                 val coverPath = Path().apply {
-                    addRoundRect(coverRect, 28f, 28f, Path.Direction.CW)
+                    addRoundRect(coverRect, 20f, 20f, Path.Direction.CW)
                 }
                 canvas.save()
                 canvas.clipPath(coverPath)
                 drawCenterCrop(canvas, rawCover, coverRect, paint)
                 canvas.restore()
-
-                val coverBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = 2.5f
-                    color = Color.argb(72, 255, 255, 255)
-                }
-                canvas.drawRoundRect(coverRect, 28f, 28f, coverBorder)
             }
         }
 
-        // Delicate inner rim specular highlight
-        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = Color.argb(38, 255, 255, 255)
-        }
-        canvas.drawRoundRect(
-            RectF(1f, 1f, CANVAS_WIDTH - 1f, CANVAS_HEIGHT - 1f),
-            cornerPx,
-            cornerPx,
-            rimPaint
-        )
-
-        canvas.restore()
         return output
     }
 
@@ -142,7 +108,7 @@ object WidgetBitmapRenderer {
         val radius = AVATAR_SIZE / 2f
 
         val clipPath = Path().apply {
-            addCircle(radius, radius, radius - 2f, Path.Direction.CW)
+            addCircle(radius, radius, radius, Path.Direction.CW)
         }
         canvas.save()
         canvas.clipPath(clipPath)
@@ -165,13 +131,6 @@ object WidgetBitmapRenderer {
             canvas.drawText(initial, radius, textY, textPaint)
         }
         canvas.restore()
-
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-            color = Color.argb(90, 255, 255, 255)
-        }
-        canvas.drawCircle(radius, radius, radius - 2f, ringPaint)
         return output
     }
 

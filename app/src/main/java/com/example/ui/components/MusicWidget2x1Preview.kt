@@ -237,11 +237,6 @@ fun MusicWidget2x1Card(
         FrameStyle.FROSTED_LIGHT -> Color(0xFFF3ECE6).copy(alpha = (config.glassOpacity * 0.68f).coerceIn(0.24f, 0.62f))
         FrameStyle.FRAMELESS -> Color.Transparent
     }
-    val outerBorderColor = when (config.frameStyle) {
-        FrameStyle.SMOKED_DARK -> Color.White.copy(alpha = 0.14f)
-        FrameStyle.FROSTED_LIGHT -> Color.White.copy(alpha = 0.42f)
-        FrameStyle.FRAMELESS -> Color.White.copy(alpha = 0.16f)
-    }
 
     Box(
         modifier = modifier
@@ -255,7 +250,6 @@ fun MusicWidget2x1Card(
             )
             .clip(outerShape)
             .background(outerFrameBg)
-            .border(1.dp, outerBorderColor, outerShape)
             .padding(bezelPadding)
     ) {
         Box(
@@ -263,7 +257,6 @@ fun MusicWidget2x1Card(
                 .fillMaxSize()
                 .clip(innerShape)
                 .background(Color(0xFF1A1715))
-                .border(0.75.dp, Color.White.copy(alpha = 0.14f), innerShape)
         ) {
             // Background Artwork Layer
             AnimatedContent(
@@ -402,7 +395,6 @@ private fun EditorialSplit2x1Content(
                 .aspectRatio(1f)
                 .shadow(10.dp, squareShape)
                 .clip(squareShape)
-                .border(1.dp, Color.White.copy(alpha = 0.22f), squareShape)
         ) {
             CoverArtworkImage(
                 customCoverUri = config.customCoverUri,
@@ -468,12 +460,11 @@ private fun TopOverlayRow(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart
         ) {
-            // Frosted Artist Pill (matching reference top-left pill)
+            // Frosted Artist Pill (borderless translucent capsule matching reference)
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(glassBg)
-                    .border(0.75.dp, glassBorder, CircleShape)
                     .padding(
                         start = if (config.showArtistAvatar) 4.dp else 12.dp,
                         end = 13.dp,
@@ -591,10 +582,10 @@ private fun BottomTransportBlock(
         ) {
             Text(
                 text = state.currentTrack.title,
-                color = Color.White.copy(alpha = 0.96f),
+                color = Color.White,
                 fontFamily = PlusJakartaSansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -738,7 +729,6 @@ private fun GlassCircleIconButton(
             .size(visualSize.coerceAtLeast(36.dp))
             .clip(CircleShape)
             .background(glassBg)
-            .border(0.75.dp, glassBorder, CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true, color = Color.White),
@@ -813,8 +803,7 @@ fun ArtistAvatarCircle(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color(0xFF2A2420))
-            .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+            .background(Color(0xFF2A2420)),
         contentAlignment = Alignment.Center
     ) {
         when {

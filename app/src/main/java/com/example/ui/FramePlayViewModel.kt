@@ -3,7 +3,9 @@ package com.example.ui
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.data.WidgetPreferencesRepository
 import com.example.media.MusicStateHolder
 import com.example.model.BackdropPreset
 import com.example.model.FrameStyle
@@ -15,10 +17,13 @@ import com.example.widget.MusicWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class FramePlayViewModel(application: Application) : AndroidViewModel(application) {
 
     private val ctx = application.applicationContext
+    private val prefsRepo = WidgetPreferencesRepository(ctx)
 
     val playbackState: StateFlow<PlaybackUiState> = MusicStateHolder.playbackState
     val widgetConfig: StateFlow<WidgetConfig> = MusicStateHolder.widgetConfig
@@ -26,12 +31,32 @@ class FramePlayViewModel(application: Application) : AndroidViewModel(applicatio
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _showFirstLaunchNotifDialog = MutableStateFlow(false)
+    val showFirstLaunchNotifDialog: StateFlow<Boolean> = _showFirstLaunchNotifDialog.asStateFlow()
+
     init {
         MusicStateHolder.ensureInitialized(ctx)
+        viewModelScope.launch {
+            val alreadyShown = prefsRepo.hasShownNotificationPromptFlow.first()
+            val granted = playbackState.value.isNotificationAccessGranted
+            if (!alreadyShown && !granted) {
+                _showFirstLaunchNotifDialog.value = true
+            }
+        }
     }
 
     fun onResume() {
         MusicStateHolder.refreshNotificationAccessStatus(ctx)
+        if (playbackState.value.isNotificationAccessGranted) {
+            _showFirstLaunchNotifDialog.value = false
+        }
+    }
+
+    fun dismissNotificationPrompt() {
+        _showFirstLaunchNotifDialog.value = false
+        viewModelScope.launch {
+            prefsRepo.markNotificationPromptShown()
+        }
     }
 
     fun togglePlayPause() = MusicStateHolder.togglePlayPause(ctx)

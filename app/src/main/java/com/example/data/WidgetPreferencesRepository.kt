@@ -36,6 +36,7 @@ class WidgetPreferencesRepository(private val context: Context) {
         val CUSTOM_ARTIST_URI = stringPreferencesKey("custom_artist_uri")
         val BACKDROP_PRESET = stringPreferencesKey("backdrop_preset")
         val FAVORITE_IDS = stringSetPreferencesKey("favorite_ids")
+        val HAS_SHOWN_NOTIF_PROMPT = booleanPreferencesKey("has_shown_notif_prompt")
     }
 
     val widgetConfigFlow: Flow<WidgetConfig> = context.widgetDataStore.data.map { prefs ->
@@ -63,6 +64,10 @@ class WidgetPreferencesRepository(private val context: Context) {
 
     val favoriteIdsFlow: Flow<Set<String>> = context.widgetDataStore.data.map { prefs ->
         prefs[Keys.FAVORITE_IDS] ?: setOf("preview_amber_soul")
+    }
+
+    val hasShownNotificationPromptFlow: Flow<Boolean> = context.widgetDataStore.data.map { prefs ->
+        prefs[Keys.HAS_SHOWN_NOTIF_PROMPT] ?: false
     }
 
     suspend fun saveConfig(config: WidgetConfig) {
@@ -93,6 +98,12 @@ class WidgetPreferencesRepository(private val context: Context) {
     suspend fun saveFavorites(ids: Set<String>) {
         context.widgetDataStore.edit { prefs ->
             prefs[Keys.FAVORITE_IDS] = ids
+        }
+    }
+
+    suspend fun markNotificationPromptShown() {
+        context.widgetDataStore.edit { prefs ->
+            prefs[Keys.HAS_SHOWN_NOTIF_PROMPT] = true
         }
     }
 }
