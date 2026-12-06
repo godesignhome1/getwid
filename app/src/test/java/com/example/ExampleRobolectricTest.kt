@@ -25,16 +25,42 @@ class ExampleRobolectricTest {
     @Test
     fun `three card carousel remote views inflates cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val remoteViews = MusicWidgetProvider.buildRemoteViews(context)
+        val remoteViews = MusicWidgetProvider.buildRemoteViews(
+            context = context,
+            forward = true,
+            slot = 0,
+            animateFlip = false
+        )
         val inflated = remoteViews.apply(context, FrameLayout(context))
         assertNotNull(inflated)
-        assertNotNull(inflated.findViewById(R.id.widget_card_prev))
-        assertNotNull(inflated.findViewById(R.id.widget_card_next))
-        assertNotNull(inflated.findViewById(R.id.widget_current_backdrop))
-        assertNotNull(inflated.findViewById(R.id.widget_current_text_area))
-        assertNotNull(inflated.findViewById(R.id.widget_current_title))
-        assertNotNull(inflated.findViewById(R.id.widget_current_artist))
-        assertNotNull(inflated.findViewById(R.id.widget_btn_play_pause))
+        assertNotNull(inflated.findViewById(R.id.widget_side_cards_row))
+        assertNotNull(inflated.findViewById(R.id.flipper_prev_fwd))
+        assertNotNull(inflated.findViewById(R.id.flipper_current_fwd))
+        assertNotNull(inflated.findViewById(R.id.flipper_next_fwd))
+        assertNotNull(inflated.findViewById(R.id.flipper_prev_rev))
+        assertNotNull(inflated.findViewById(R.id.flipper_current_rev))
+        assertNotNull(inflated.findViewById(R.id.flipper_next_rev))
+        assertNotNull(inflated.findViewById(R.id.widget_cur_fwd_title_a))
+
+        // Verify forward cascade flip to slot 1 applies cleanly
+        val fwdFlip = MusicWidgetProvider.buildRemoteViews(
+            context = context,
+            forward = true,
+            slot = 1,
+            animateFlip = true
+        )
+        fwdFlip.reapply(context, inflated)
+        assertNotNull(inflated.findViewById(R.id.widget_cur_fwd_title_b))
+
+        // Verify reverse cascade flip (Previous track) applies cleanly
+        val revFlip = MusicWidgetProvider.buildRemoteViews(
+            context = context,
+            forward = false,
+            slot = 1,
+            animateFlip = true
+        )
+        revFlip.reapply(context, inflated)
+        assertNotNull(inflated.findViewById(R.id.widget_cur_rev_title_b))
     }
 
     @Test
@@ -58,11 +84,16 @@ class ExampleRobolectricTest {
         assertEquals("Música Desconhecida", state.nextTrack.title)
         assertEquals("Artista Desconhecido", state.nextTrack.artist)
 
-        val remoteViews = MusicWidgetProvider.buildRemoteViews(context)
+        val remoteViews = MusicWidgetProvider.buildRemoteViews(
+            context = context,
+            forward = true,
+            slot = 0,
+            animateFlip = false
+        )
         val inflated = remoteViews.apply(context, FrameLayout(context))
         assertNotNull(inflated)
-        val titleView = inflated.findViewById<android.widget.TextView>(R.id.widget_current_title)
-        val artistView = inflated.findViewById<android.widget.TextView>(R.id.widget_current_artist)
+        val titleView = inflated.findViewById<android.widget.TextView>(R.id.widget_cur_fwd_title_a)
+        val artistView = inflated.findViewById<android.widget.TextView>(R.id.widget_cur_fwd_artist_a)
         assertEquals("Música Desconhecida", titleView.text.toString())
         assertEquals("Artista Desconhecido", artistView.text.toString())
     }

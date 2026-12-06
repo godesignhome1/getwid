@@ -35,10 +35,10 @@ import com.example.model.WidgetConfig
 object CarouselWidgetRenderer {
 
     // Mathematically exact 1:1 square artwork geometry:
-    // Center: inset=12, art=240x240 (1:1), footer=76 -> 264x328 (ratio 0.8049)
-    // Side:   inset=10, art=176x176 (1:1), footer=58 -> 196x244 (ratio 0.8033)
+    // Center: inset=12, art=240x240 (1:1), footer=72 -> 264x324 (ratio 0.8148, matches 150x184dp)
+    // Side:   inset=10, art=176x176 (1:1), footer=58 -> 196x244 (ratio 0.8033, matches 124x154dp)
     const val CENTER_W = 264
-    const val CENTER_H = 328
+    const val CENTER_H = 324
     const val SIDE_W = 196
     const val SIDE_H = 244
 

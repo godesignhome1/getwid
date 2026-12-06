@@ -8,8 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.view.View
 import android.widget.RemoteViews
 import com.example.R
 import com.example.media.MusicStateHolder
@@ -57,104 +56,63 @@ class MusicWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV = "com.example.widget.ACTION_PREV"
         const val ACTION_OPEN_PLAYER = "com.example.widget.ACTION_OPEN_PLAYER"
 
-        private val mainHandler = Handler(Looper.getMainLooper())
-        private val pendingCascadeCallbacks = mutableListOf<Runnable>()
+        @Volatile
+        private var fwdSlot: Int = 0
+
+        @Volatile
+        private var revSlot: Int = 0
+
+        @Volatile
+        private var lastDirectionForward: Boolean = true
 
         fun updateAllWidgets(context: Context) {
-            cancelPendingCascade()
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, MusicWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
-            val views = buildRemoteViews(context)
+            val slot = if (lastDirectionForward) fwdSlot else revSlot
+            val views = buildRemoteViews(
+                context = context,
+                forward = lastDirectionForward,
+                slot = slot,
+                animateFlip = false
+            )
             for (id in ids) {
                 manager.updateAppWidget(id, views)
             }
         }
 
         /**
-         * Updates the 3 cards on the Home Screen widget in a staggered 3-step cascade wave
-         * (0ms -> 85ms -> 170ms) flowing in the direction of the track change using
-         * AppWidgetManager.partiallyUpdateAppWidget (100% safe across all Android launchers).
+         * Triggers a native GPU-accelerated staggered cascade animation in the exact track-change
+         * direction:
+         * - direction >= 0 (Next): Right (0ms) -> Center (70ms) -> Left (140ms), sliding Right-to-Left
+         * - direction < 0  (Prev): Left (0ms) -> Center (70ms) -> Right (140ms), sliding Left-to-Right
+         * Sends only 3 bitmaps in ONE single atomic partiallyUpdateAppWidget call (always < 1 MB).
          */
         fun updateAllWidgetsCascade(context: Context, direction: Int) {
-            cancelPendingCascade()
             val appCtx = context.applicationContext
             val manager = AppWidgetManager.getInstance(appCtx)
             val component = ComponentName(appCtx, MusicWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
 
-            val state = MusicStateHolder.playbackState.value
-            val config = MusicStateHolder.widgetConfig.value
-
-            val prevBitmap = CarouselWidgetRenderer.renderSideFlatCard(
-                context = appCtx,
-                track = state.previousTrack,
-                config = config
-            )
-            val centerBitmap = CarouselWidgetRenderer.renderCenterCardBackdrop(
-                context = appCtx,
-                track = state.currentTrack,
-                config = config
-            )
-            val nextBitmap = CarouselWidgetRenderer.renderSideFlatCard(
-                context = appCtx,
-                track = state.nextTrack,
-                config = config
-            )
-
-            val prevViews = RemoteViews(appCtx.packageName, R.layout.widget_carousel_3card).apply {
-                setImageViewBitmap(R.id.widget_card_prev, prevBitmap)
-                setOnClickPendingIntent(R.id.widget_card_prev, actionPendingIntent(appCtx, ACTION_PREV, 201))
-            }
-            val centerViews = RemoteViews(appCtx.packageName, R.layout.widget_carousel_3card).apply {
-                setImageViewBitmap(R.id.widget_current_backdrop, centerBitmap)
-                setTextViewText(
-                    R.id.widget_current_title,
-                    state.currentTrack.title.ifBlank { DEFAULT_UNKNOWN_TITLE }
-                )
-                setTextViewText(
-                    R.id.widget_current_artist,
-                    state.currentTrack.artist.ifBlank { DEFAULT_UNKNOWN_ARTIST }
-                )
-                setImageViewResource(
-                    R.id.widget_btn_play_pause,
-                    if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
-                )
-                setOnClickPendingIntent(R.id.widget_current_backdrop, actionPendingIntent(appCtx, ACTION_OPEN_PLAYER, 203))
-                setOnClickPendingIntent(R.id.widget_btn_play_pause, actionPendingIntent(appCtx, ACTION_PLAY_PAUSE, 204))
-                setOnClickPendingIntent(R.id.widget_current_text_area, actionPendingIntent(appCtx, ACTION_OPEN_PLAYER, 205))
-            }
-            val nextViews = RemoteViews(appCtx.packageName, R.layout.widget_carousel_3card).apply {
-                setImageViewBitmap(R.id.widget_card_next, nextBitmap)
-                setOnClickPendingIntent(R.id.widget_card_next, actionPendingIntent(appCtx, ACTION_NEXT, 202))
-            }
-
-            // Direction >= 0 (next): Right -> Center -> Left; Direction < 0 (prev): Left -> Center -> Right
-            val orderedSteps = if (direction >= 0) {
-                listOf(nextViews, centerViews, prevViews)
+            val forward = direction >= 0
+            lastDirectionForward = forward
+            val targetSlot = if (forward) {
+                fwdSlot = (fwdSlot + 1) % 2
+                fwdSlot
             } else {
-                listOf(prevViews, centerViews, nextViews)
+                revSlot = (revSlot + 1) % 2
+                revSlot
             }
 
-            orderedSteps.forEachIndexed { stepIndex, stepViews ->
-                val delayMs = stepIndex * 85L
-                if (delayMs == 0L) {
-                    manager.partiallyUpdateAppWidget(ids, stepViews)
-                } else {
-                    val runnable = Runnable {
-                        manager.partiallyUpdateAppWidget(ids, stepViews)
-                    }
-                    pendingCascadeCallbacks.add(runnable)
-                    mainHandler.postDelayed(runnable, delayMs)
-                }
-            }
-        }
-
-        private fun cancelPendingCascade() {
-            pendingCascadeCallbacks.forEach { mainHandler.removeCallbacks(it) }
-            pendingCascadeCallbacks.clear()
+            val views = buildRemoteViews(
+                context = appCtx,
+                forward = forward,
+                slot = targetSlot,
+                animateFlip = true
+            )
+            manager.partiallyUpdateAppWidget(ids, views)
         }
 
         fun requestPinWidget(context: Context): Boolean {
@@ -175,14 +133,64 @@ class MusicWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
-            appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context))
+            val slot = if (lastDirectionForward) fwdSlot else revSlot
+            appWidgetManager.updateAppWidget(
+                appWidgetId,
+                buildRemoteViews(
+                    context = context,
+                    forward = lastDirectionForward,
+                    slot = slot,
+                    animateFlip = false
+                )
+            )
         }
 
-        fun buildRemoteViews(context: Context): RemoteViews {
+        fun buildRemoteViews(
+            context: Context,
+            forward: Boolean = lastDirectionForward,
+            slot: Int = if (forward) fwdSlot else revSlot,
+            animateFlip: Boolean = false
+        ): RemoteViews {
             val state = MusicStateHolder.playbackState.value
             val config = MusicStateHolder.widgetConfig.value
 
             val views = RemoteViews(context.packageName, R.layout.widget_carousel_3card)
+
+            // Toggle visibility between Forward and Reverse ViewFlipper sets
+            val fwdVis = if (forward) View.VISIBLE else View.GONE
+            val revVis = if (forward) View.GONE else View.VISIBLE
+            views.setViewVisibility(R.id.flipper_prev_fwd, fwdVis)
+            views.setViewVisibility(R.id.flipper_current_fwd, fwdVis)
+            views.setViewVisibility(R.id.flipper_next_fwd, fwdVis)
+            views.setViewVisibility(R.id.flipper_prev_rev, revVis)
+            views.setViewVisibility(R.id.flipper_current_rev, revVis)
+            views.setViewVisibility(R.id.flipper_next_rev, revVis)
+
+            val prevId: Int
+            val nextId: Int
+            val backdropId: Int
+            val titleId: Int
+            val artistId: Int
+            val playBtnId: Int
+            val textAreaId: Int
+
+            if (forward) {
+                prevId = if (slot == 0) R.id.widget_prev_fwd_a else R.id.widget_prev_fwd_b
+                nextId = if (slot == 0) R.id.widget_next_fwd_a else R.id.widget_next_fwd_b
+                backdropId = if (slot == 0) R.id.widget_cur_fwd_bg_a else R.id.widget_cur_fwd_bg_b
+                titleId = if (slot == 0) R.id.widget_cur_fwd_title_a else R.id.widget_cur_fwd_title_b
+                artistId = if (slot == 0) R.id.widget_cur_fwd_artist_a else R.id.widget_cur_fwd_artist_b
+                playBtnId = if (slot == 0) R.id.widget_cur_fwd_play_a else R.id.widget_cur_fwd_play_b
+                textAreaId = if (slot == 0) R.id.widget_cur_fwd_text_a else R.id.widget_cur_fwd_text_b
+            } else {
+                prevId = if (slot == 0) R.id.widget_prev_rev_a else R.id.widget_prev_rev_b
+                nextId = if (slot == 0) R.id.widget_next_rev_a else R.id.widget_next_rev_b
+                backdropId = if (slot == 0) R.id.widget_cur_rev_bg_a else R.id.widget_cur_rev_bg_b
+                titleId = if (slot == 0) R.id.widget_cur_rev_title_a else R.id.widget_cur_rev_title_b
+                artistId = if (slot == 0) R.id.widget_cur_rev_artist_a else R.id.widget_cur_rev_artist_b
+                playBtnId = if (slot == 0) R.id.widget_cur_rev_play_a else R.id.widget_cur_rev_play_b
+                textAreaId = if (slot == 0) R.id.widget_cur_rev_text_a else R.id.widget_cur_rev_text_b
+            }
 
             // 1. Left Card (Previous Track, flat/upright at 50% opacity, exact 1:1 art)
             val prevBitmap = CarouselWidgetRenderer.renderSideFlatCard(
@@ -190,7 +198,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 track = state.previousTrack,
                 config = config
             )
-            views.setImageViewBitmap(R.id.widget_card_prev, prevBitmap)
+            views.setImageViewBitmap(prevId, prevBitmap)
 
             // 2. Right Card (Next Track, flat/upright at 50% opacity, exact 1:1 art)
             val nextBitmap = CarouselWidgetRenderer.renderSideFlatCard(
@@ -198,7 +206,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 track = state.nextTrack,
                 config = config
             )
-            views.setImageViewBitmap(R.id.widget_card_next, nextBitmap)
+            views.setImageViewBitmap(nextId, nextBitmap)
 
             // 3. Center Card (Current Track, cover-blurred light frosted card + exact 1:1 art)
             val centerBitmap = CarouselWidgetRenderer.renderCenterCardBackdrop(
@@ -206,45 +214,53 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 track = state.currentTrack,
                 config = config
             )
-            views.setImageViewBitmap(R.id.widget_current_backdrop, centerBitmap)
+            views.setImageViewBitmap(backdropId, centerBitmap)
 
             // Left-aligned Title (larger) & Artist (smaller)
             views.setTextViewText(
-                R.id.widget_current_title,
+                titleId,
                 state.currentTrack.title.ifBlank { DEFAULT_UNKNOWN_TITLE }
             )
             views.setTextViewText(
-                R.id.widget_current_artist,
+                artistId,
                 state.currentTrack.artist.ifBlank { DEFAULT_UNKNOWN_ARTIST }
             )
 
             // Right-aligned Play / Pause button
             views.setImageViewResource(
-                R.id.widget_btn_play_pause,
+                playBtnId,
                 if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
             )
 
-            // Interactive PendingIntents
-            views.setOnClickPendingIntent(
-                R.id.widget_card_prev,
-                actionPendingIntent(context, ACTION_PREV, 201)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_card_next,
-                actionPendingIntent(context, ACTION_NEXT, 202)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_current_backdrop,
-                actionPendingIntent(context, ACTION_OPEN_PLAYER, 203)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_btn_play_pause,
-                actionPendingIntent(context, ACTION_PLAY_PAUSE, 204)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_current_text_area,
-                actionPendingIntent(context, ACTION_OPEN_PLAYER, 205)
-            )
+            // Interactive PendingIntents on the active slot
+            views.setOnClickPendingIntent(prevId, actionPendingIntent(context, ACTION_PREV, 201))
+            views.setOnClickPendingIntent(nextId, actionPendingIntent(context, ACTION_NEXT, 202))
+            views.setOnClickPendingIntent(backdropId, actionPendingIntent(context, ACTION_OPEN_PLAYER, 203))
+            views.setOnClickPendingIntent(playBtnId, actionPendingIntent(context, ACTION_PLAY_PAUSE, 204))
+            views.setOnClickPendingIntent(textAreaId, actionPendingIntent(context, ACTION_OPEN_PLAYER, 205))
+
+            // Activate the newly populated slot on the active direction's ViewFlippers
+            if (forward) {
+                if (animateFlip) {
+                    views.setDisplayedChild(R.id.flipper_next_fwd, slot)
+                    views.setDisplayedChild(R.id.flipper_current_fwd, slot)
+                    views.setDisplayedChild(R.id.flipper_prev_fwd, slot)
+                } else {
+                    views.setDisplayedChild(R.id.flipper_prev_fwd, slot)
+                    views.setDisplayedChild(R.id.flipper_current_fwd, slot)
+                    views.setDisplayedChild(R.id.flipper_next_fwd, slot)
+                }
+            } else {
+                if (animateFlip) {
+                    views.setDisplayedChild(R.id.flipper_prev_rev, slot)
+                    views.setDisplayedChild(R.id.flipper_current_rev, slot)
+                    views.setDisplayedChild(R.id.flipper_next_rev, slot)
+                } else {
+                    views.setDisplayedChild(R.id.flipper_prev_rev, slot)
+                    views.setDisplayedChild(R.id.flipper_current_rev, slot)
+                    views.setDisplayedChild(R.id.flipper_next_rev, slot)
+                }
+            }
 
             return views
         }

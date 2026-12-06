@@ -181,7 +181,7 @@ fun AmbientCarouselStage(
                     }
                 }
             }
-            .padding(horizontal = 10.dp, vertical = 20.dp),
+            .padding(horizontal = 0.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -243,12 +243,12 @@ fun MusicCarousel3CardWidget(
     val centerCascade = remember { Animatable(0f) }
     val nextCascade = remember { Animatable(0f) }
 
-    // Trigger staggered cascade waterfall whenever a track changes (drag, tap, track list, or external player)
-    LaunchedEffect(state.transitionSequence) {
+    // Trigger unmistakable staggered cascade waterfall whenever a track changes (drag, tap, list, or external player)
+    LaunchedEffect(state.transitionSequence, state.currentTrack.id) {
         if (state.transitionSequence <= 0L) return@LaunchedEffect
         val springSpec = spring<Float>(
-            dampingRatio = 0.74f,
-            stiffness = 340f
+            dampingRatio = 0.72f,
+            stiffness = 260f
         )
         prevCascade.snapTo(1f)
         centerCascade.snapTo(1f)
@@ -258,40 +258,38 @@ fun MusicCarousel3CardWidget(
             // Forward cascade: Right -> Center -> Left
             launch { nextCascade.animateTo(0f, springSpec) }
             launch {
-                delay(65L)
+                delay(80L)
                 centerCascade.animateTo(0f, springSpec)
             }
             launch {
-                delay(130L)
+                delay(160L)
                 prevCascade.animateTo(0f, springSpec)
             }
         } else {
             // Backward cascade: Left -> Center -> Right
             launch { prevCascade.animateTo(0f, springSpec) }
             launch {
-                delay(65L)
+                delay(80L)
                 centerCascade.animateTo(0f, springSpec)
             }
             launch {
-                delay(130L)
+                delay(160L)
                 nextCascade.animateTo(0f, springSpec)
             }
         }
     }
 
-    fun animateToNext() {
+    fun triggerNext() {
         scope.launch {
-            dragProgress.animateTo(-0.55f, tween(durationMillis = 150))
-            onNext()
             dragProgress.snapTo(0f)
+            onNext()
         }
     }
 
-    fun animateToPrevious() {
+    fun triggerPrevious() {
         scope.launch {
-            dragProgress.animateTo(0.55f, tween(durationMillis = 150))
-            onPrevious()
             dragProgress.snapTo(0f)
+            onPrevious()
         }
     }
 
@@ -300,7 +298,7 @@ fun MusicCarousel3CardWidget(
             .fillMaxWidth()
             .testTag("music_carousel_3card_preview")
             .pointerInput(state.currentTrack.id) {
-                val dragSpanPx = (size.width * 0.44f).coerceAtLeast(160f)
+                val dragSpanPx = (size.width * 0.40f).coerceAtLeast(140f)
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
@@ -312,8 +310,8 @@ fun MusicCarousel3CardWidget(
                     onDragEnd = {
                         val p = dragProgress.value
                         when {
-                            p <= -0.24f -> animateToNext()
-                            p >= 0.24f -> animateToPrevious()
+                            p <= -0.22f -> triggerNext()
+                            p >= 0.22f -> triggerPrevious()
                             else -> scope.launch {
                                 dragProgress.animateTo(
                                     0f,
@@ -336,14 +334,18 @@ fun MusicCarousel3CardWidget(
     ) {
         val density = LocalDensity.current
         val availableWidthDp = maxWidth
-        val cardWidth = (availableWidthDp * 0.50f).coerceIn(156.dp, 196.dp)
+        val cardWidth = (availableWidthDp * 0.46f).coerceIn(156.dp, 210.dp)
         // Exact card height computed from 1:1 square artwork (cardWidth - 16.dp horizontal padding) + footer
         val artSquareSize = cardWidth - 16.dp
         val cardHeight = artSquareSize + 62.dp
-        val stageHeight = cardHeight + 24.dp
+        val stageHeight = cardHeight + 30.dp
 
-        val sideOffsetPx = with(density) { (cardWidth * 0.58f).toPx() }
-        val cascadeDropPx = with(density) { 18.dp.toPx() }
+        // Span 100% of available horizontal width edge-to-edge (left card flush start, right card flush end)
+        // while keeping tight overlap behind the center card.
+        val sideVisualWidthDp = cardWidth * 0.84f
+        val edgeToEdgeOffsetDp = ((availableWidthDp - sideVisualWidthDp) / 2f).coerceAtLeast(cardWidth * 0.42f)
+        val sideOffsetPx = with(density) { edgeToEdgeOffsetDp.toPx() }
+        val cascadeDropPx = with(density) { 30.dp.toPx() }
         val dirSign = if (state.transitionDirection >= 0) 1f else -1f
         val p = dragProgress.value // -1..+1
 
@@ -357,10 +359,10 @@ fun MusicCarousel3CardWidget(
             val prevProgress = (-1f + p).coerceIn(-1.5f, 0.5f)
             val prevFocus = (1f - abs(prevProgress)).coerceIn(0f, 1f)
             val prevW = prevCascade.value
-            val prevScale = lerp(0.84f, 1f, prevFocus) * lerp(1f, 0.88f, prevW)
-            val prevTx = prevProgress * sideOffsetPx + dirSign * prevW * sideOffsetPx * 0.42f
+            val prevScale = lerp(0.84f, 1f, prevFocus) * lerp(1f, 0.80f, prevW)
+            val prevTx = prevProgress * sideOffsetPx + dirSign * prevW * sideOffsetPx * 0.78f
             val prevTy = prevW * cascadeDropPx
-            val prevAlpha = (lerp(0.50f, 1f, prevFocus) * lerp(1f, 0.35f, prevW)).coerceIn(0f, 1f)
+            val prevAlpha = (lerp(0.50f, 1f, prevFocus) * lerp(1f, 0.15f, prevW)).coerceIn(0f, 1f)
             val prevZ = if (p > 0.35f) 3f else 1f
 
             FrostedCarouselCard(
@@ -371,7 +373,7 @@ fun MusicCarousel3CardWidget(
                 showPlayButton = false,
                 isPlaying = false,
                 onPlayPause = {},
-                onCardClick = { animateToPrevious() },
+                onCardClick = { triggerPrevious() },
                 modifier = Modifier
                     .width(cardWidth)
                     .height(cardHeight)
@@ -390,10 +392,10 @@ fun MusicCarousel3CardWidget(
             val nextProgress = (1f + p).coerceIn(-0.5f, 1.5f)
             val nextFocus = (1f - abs(nextProgress)).coerceIn(0f, 1f)
             val nextW = nextCascade.value
-            val nextScale = lerp(0.84f, 1f, nextFocus) * lerp(1f, 0.88f, nextW)
-            val nextTx = nextProgress * sideOffsetPx + dirSign * nextW * sideOffsetPx * 0.42f
+            val nextScale = lerp(0.84f, 1f, nextFocus) * lerp(1f, 0.80f, nextW)
+            val nextTx = nextProgress * sideOffsetPx + dirSign * nextW * sideOffsetPx * 0.78f
             val nextTy = nextW * cascadeDropPx
-            val nextAlpha = (lerp(0.50f, 1f, nextFocus) * lerp(1f, 0.35f, nextW)).coerceIn(0f, 1f)
+            val nextAlpha = (lerp(0.50f, 1f, nextFocus) * lerp(1f, 0.15f, nextW)).coerceIn(0f, 1f)
             val nextZ = if (p < -0.35f) 3f else 1f
 
             FrostedCarouselCard(
@@ -404,7 +406,7 @@ fun MusicCarousel3CardWidget(
                 showPlayButton = false,
                 isPlaying = false,
                 onPlayPause = {},
-                onCardClick = { animateToNext() },
+                onCardClick = { triggerNext() },
                 modifier = Modifier
                     .width(cardWidth)
                     .height(cardHeight)
@@ -422,10 +424,10 @@ fun MusicCarousel3CardWidget(
             // --- CENTER CARD (Currently Playing Track: front, cover-blurred light frosted backdrop, exact 1:1 art) ---
             val centerFocus = (1f - abs(p)).coerceIn(0f, 1f)
             val centerW = centerCascade.value
-            val centerScale = lerp(0.84f, 1f, centerFocus) * lerp(1f, 0.90f, centerW)
-            val centerTx = p * sideOffsetPx + dirSign * centerW * sideOffsetPx * 0.38f
-            val centerTy = centerW * (cascadeDropPx * 0.85f)
-            val centerAlpha = (lerp(0.50f, 1f, centerFocus) * lerp(1f, 0.45f, centerW)).coerceIn(0f, 1f)
+            val centerScale = lerp(0.84f, 1f, centerFocus) * lerp(1f, 0.82f, centerW)
+            val centerTx = p * sideOffsetPx + dirSign * centerW * sideOffsetPx * 0.72f
+            val centerTy = centerW * (cascadeDropPx * 0.88f)
+            val centerAlpha = (lerp(0.50f, 1f, centerFocus) * lerp(1f, 0.20f, centerW)).coerceIn(0f, 1f)
             val centerZ = if (abs(p) > 0.35f) 1.5f else 4f
 
             FrostedCarouselCard(

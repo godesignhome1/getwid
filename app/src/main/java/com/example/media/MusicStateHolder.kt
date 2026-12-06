@@ -55,6 +55,8 @@ object MusicStateHolder {
     private val backHistory = ArrayDeque<TrackItem>()
     private val forwardHistory = ArrayDeque<TrackItem>()
     private val artworkCache = LruCache<String, Bitmap>(24)
+    private var pendingSkipDirection: Int = 0
+    private var pendingSkipTimestampMs: Long = 0L
 
     private var systemTransportActions: SystemTransportActions? = null
 
@@ -151,6 +153,13 @@ object MusicStateHolder {
 
         if (prevState.source == MediaSource.SYSTEM_SESSION && prevState.currentTrack.id != current.id) {
             val previousCurrent = prevState.currentTrack
+            val recentUserSkip = if (System.currentTimeMillis() - pendingSkipTimestampMs <= 4_500L) {
+                pendingSkipDirection
+            } else {
+                0
+            }
+            pendingSkipDirection = 0
+
             when {
                 backHistory.lastOrNull()?.id == current.id -> {
                     // User navigated backward to the previous track -> keep old current as next track!
@@ -165,6 +174,12 @@ object MusicStateHolder {
                     backHistory.addLast(previousCurrent)
                     if (backHistory.size > 12) backHistory.removeFirst()
                     direction = +1
+                }
+                recentUserSkip < 0 -> {
+                    // User pressed Previous for a track not yet in local history -> still cascade in reverse!
+                    forwardHistory.addLast(previousCurrent)
+                    if (forwardHistory.size > 12) forwardHistory.removeFirst()
+                    direction = -1
                 }
                 else -> {
                     backHistory.addLast(previousCurrent)
@@ -321,6 +336,8 @@ object MusicStateHolder {
         ensureInitialized(context)
         val state = _playbackState.value
         if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
+            pendingSkipDirection = +1
+            pendingSkipTimestampMs = System.currentTimeMillis()
             systemTransportActions?.skipToNext()
             return
         }
@@ -335,6 +352,8 @@ object MusicStateHolder {
         ensureInitialized(context)
         val state = _playbackState.value
         if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
+            pendingSkipDirection = -1
+            pendingSkipTimestampMs = System.currentTimeMillis()
             systemTransportActions?.skipToPrevious()
             return
         }
