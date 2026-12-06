@@ -1,87 +1,72 @@
 <resources>
     <string name="app_name">FramePlay</string>
-    <string name="widget_label_2x1">FramePlay 2:1</string>
-    <string name="widget_description">Widget musical 2:1 em vidro fosco com capa do álbum, foto do artista, progresso e controles de reprodução.</string>
+    <string name="widget_label_carousel">FramePlay Carrossel</string>
+    <string name="widget_description">Widget musical em carrossel com 3 cards em vidro fosco claro que mescla com o wallpaper: música anterior, tocando agora e próxima.</string>
     <string name="notification_listener_label">FramePlay Controle de Mídia</string>
 
     <!-- Navigation -->
-    <string name="nav_widget">Widget</string>
+    <string name="nav_widget">Carrossel</string>
     <string name="nav_style">Estilo</string>
     <string name="nav_connect">Conexão</string>
 
     <!-- Header & Status -->
-    <string name="studio_subtitle">Widget Musical 2:1</string>
     <string name="source_system">Player do Sistema</string>
     <string name="source_local">Áudio Local</string>
     <string name="source_preview">Player de Teste</string>
-    <string name="btn_add_widget">Fixar 2:1</string>
-    <string name="btn_add_widget_full">Adicionar Widget 2:1 à Tela Inicial</string>
+    <string name="btn_add_widget">Fixar Widget</string>
+    <string name="btn_add_widget_full">Adicionar Carrossel à Tela Inicial</string>
+    <string name="carousel_drag_hint">Arraste o card horizontalmente para trocar de faixa</string>
 
     <!-- Accessibility / Content Descriptions -->
-    <string name="cd_album_cover">Capa do álbum atual</string>
-    <string name="cd_artist_avatar">Foto do artista</string>
-    <string name="cd_previous_track">Faixa anterior</string>
+    <string name="cd_album_cover">Capa da música</string>
+    <string name="cd_previous_track">Música anterior</string>
     <string name="cd_play_track">Reproduzir música</string>
     <string name="cd_pause_track">Pausar música</string>
-    <string name="cd_next_track">Próxima faixa</string>
-    <string name="cd_share_track">Compartilhar música</string>
-    <string name="cd_favorite_track">Favoritar música</string>
-    <string name="cd_unfavorite_track">Remover dos favoritos</string>
+    <string name="cd_next_track">Próxima música</string>
 
     <!-- Widget Studio Screen -->
     <string name="section_backdrop_preview">Fundo de visualização</string>
-    <string name="section_tracks">Faixas para testar o widget</string>
+    <string name="section_tracks">Fila de faixas no carrossel</string>
     <string name="btn_import_audio">Importar áudio</string>
-    <string name="btn_custom_artwork">Capa e artista</string>
+    <string name="btn_customize_cards">Estilo do card</string>
     <string name="track_playing_badge">Tocando</string>
-    <string name="share_track_template">Ouvindo %1$s de %2$s no FramePlay</string>
-    <string name="share_chooser_title">Compartilhar música</string>
 
     <!-- Style Customization Screen -->
-    <string name="section_layout_2x1">Proporção e Layout 2:1</string>
-    <string name="layout_immersive">Imersivo 2:1</string>
-    <string name="layout_immersive_desc">Capa em tela cheia como no modelo original</string>
-    <string name="layout_split">Capa Lateral</string>
-    <string name="layout_split_desc">Capa quadrada nítida à esquerda com controles</string>
-    <string name="section_frame_glass">Moldura e Vidro Fosco</string>
-    <string name="frame_smoked_dark">Vidro Fumê</string>
-    <string name="frame_frosted_light">Cristal Claro</string>
-    <string name="frame_none">Sem Borda</string>
+    <string name="section_frosted_tone">Fundo Claro e Efeito Blur</string>
+    <string name="tone_frosted_light">Vidro Translúcido</string>
+    <string name="tone_frosted_light_desc">Blur claro suave mesclado com o wallpaper do celular</string>
+    <string name="tone_pearl_light">Pérola Fosco</string>
+    <string name="tone_pearl_light_desc">Fundo mais claro e leitoso com alto contraste</string>
+    <string name="section_carousel_geometry">Ajustes do Carrossel e Blur</string>
+    <string name="label_blur_strength">Intensidade do blur</string>
+    <string name="label_card_opacity">Opacidade do vidro sobre o wallpaper</string>
     <string name="label_corner_radius">Arredondamento dos cantos</string>
-    <string name="label_glass_opacity">Intensidade do vidro fosco</string>
-    <string name="section_widget_elements">Elementos no Widget</string>
-    <string name="toggle_artist_photo">Mostrar foto do artista</string>
-    <string name="toggle_share_button">Mostrar botão compartilhar</string>
-    <string name="toggle_favorite_button">Mostrar botão curtir</string>
-    <string name="toggle_remaining_time">Tempo restante (-1:21)</string>
-    <string name="toggle_title_first">Mostrar álbum abaixo do artista</string>
-    <string name="section_custom_media">Personalizar Capa e Foto do Artista</string>
-    <string name="btn_pick_cover">Escolher capa</string>
-    <string name="btn_pick_artist">Foto do artista</string>
-    <string name="btn_reset_artwork">Restaurar artes</string>
+    <string name="section_custom_media">Capa Personalizada</string>
+    <string name="btn_pick_cover">Escolher capa personalizada</string>
+    <string name="btn_reset_artwork">Restaurar capa original</string>
 
     <!-- Connect Screen -->
     <string name="connect_hero_title">Controle seu player favorito</string>
-    <string name="connect_hero_desc">Conecte o FramePlay às notificações de mídia do Android para exibir capa, artista e controlar Spotify, YouTube Music, Deezer e outros em tempo real.</string>
+    <string name="connect_hero_desc">Conecte o FramePlay às notificações de mídia do Android para exibir a música atual, anterior e próxima no carrossel e controlar Spotify, YouTube Music, Deezer e outros em tempo real.</string>
     <string name="status_connected">Conectado ao sistema</string>
     <string name="status_disconnected">Acesso pendente</string>
     <string name="btn_open_notification_access">Ativar Acesso às Notificações</string>
     <string name="btn_refresh_session">Atualizar Sessão</string>
     <string name="active_player_prefix">Detectado: %1$s</string>
     <string name="no_active_player">Nenhum player externo tocando agora</string>
-    <string name="section_pin_guide">Como adicionar na Tela Inicial</string>
-    <string name="pin_step_1">Toque em "Adicionar Widget 2:1" ou segure um espaço vazio na Tela Inicial.</string>
-    <string name="pin_step_2">Abra o menu Widgets e procure por FramePlay (tamanho 4×2 · proporção 2:1).</string>
-    <string name="pin_step_3">Arraste para a tela e redimensione livremente mantendo o formato panorâmico.</string>
-    <string name="msg_widget_pin_requested">Solicitação enviada! Confirme na Tela Inicial para fixar o widget 2:1.</string>
-    <string name="msg_widget_pin_manual">Seu launcher não suporta fixação automática. Segure a Tela Inicial → Widgets → FramePlay 2:1.</string>
+    <string name="section_pin_guide">Como adicionar o carrossel na Tela Inicial</string>
+    <string name="pin_step_1">Toque em "Adicionar Carrossel à Tela Inicial" ou segure um espaço vazio na Tela Inicial.</string>
+    <string name="pin_step_2">Escolha Widgets → FramePlay Carrossel (3 cards: anterior, atual e próxima).</string>
+    <string name="pin_step_3">No app, arraste o card horizontalmente para trocar de faixa; na Tela Inicial, toque nos cards laterais para voltar/avançar, no Play à direita para pausar e no card central para abrir o player.</string>
+    <string name="msg_widget_pin_requested">Solicitação enviada! Confirme na Tela Inicial para fixar o widget carrossel.</string>
+    <string name="msg_widget_pin_manual">Seu launcher não suporta fixação automática. Segure a Tela Inicial → Widgets → FramePlay Carrossel.</string>
     <string name="msg_local_audio_loaded">Áudio importado: %1$s</string>
-    <string name="msg_artwork_updated">Arte atualizada no widget 2:1</string>
-    <string name="msg_artwork_reset">Artes originais restauradas</string>
+    <string name="msg_artwork_updated">Capa atualizada no carrossel</string>
+    <string name="msg_artwork_reset">Capa original restaurada</string>
 
     <!-- First-launch Notification Access Popup -->
     <string name="dialog_notif_title">Conectar às notificações de mídia</string>
-    <string name="dialog_notif_message">Para mostrar a capa do álbum, foto do artista e controlar players como Spotify, YouTube Music e Deezer no widget 2:1, habilite o acesso às notificações para o FramePlay.</string>
+    <string name="dialog_notif_message">Para mostrar a capa, música atual, anterior e próxima de players como Spotify, YouTube Music e Deezer no carrossel, habilite o acesso às notificações para o FramePlay.</string>
     <string name="dialog_notif_confirm">Habilitar acesso</string>
     <string name="dialog_notif_later">Agora não</string>
 </resources>

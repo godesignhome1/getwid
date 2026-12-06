@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_carousel_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingStart="2dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="4dp">
+
+    <!-- Left Card: Previous Track (Flat 50% Opacity Wallpaper-Blended Glass, Tap = Previous) -->
+    <ImageView
+        android:id="@+id/widget_card_prev"
+        android:layout_width="142dp"
+        android:layout_height="match_parent"
+        android:layout_alignParentStart="true"
+        android:layout_centerVertical="true"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp"
+        android:contentDescription="@string/cd_previous_track"
+        android:scaleType="fitCenter"
+        android:src="@drawable/img_cover_velvet_night_1795113975295" />
+
+    <!-- Right Card: Next Track (Flat 50% Opacity Wallpaper-Blended Glass, Tap = Next) -->
+    <ImageView
+        android:id="@+id/widget_card_next"
+        android:layout_width="142dp"
+        android:layout_height="match_parent"
+        android:layout_alignParentEnd="true"
+        android:layout_centerVertical="true"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp"
+        android:contentDescription="@string/cd_next_track"
+        android:scaleType="fitCenter"
+        android:src="@drawable/img_artist_marina_1795113975156" />
+
+    <!-- Center Card: Current Track (Front Elevated Translucent Wallpaper-Blended Blur Card) -->
+    <RelativeLayout
+        android:id="@+id/widget_card_current"
+        android:layout_width="176dp"
+        android:layout_height="match_parent"
+        android:layout_centerInParent="true">
+
+        <!-- Rendered Translucent Wallpaper-Blended Frosted Blur Card + Square Album Photo -->
+        <ImageView
+            android:id="@+id/widget_current_backdrop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/cd_album_cover"
+            android:scaleType="fitXY"
+            android:src="@drawable/img_cover_amber_soul_1795113974665" />
+
+        <!-- Footer: Left-Aligned Track Title (Larger) + Artist (Smaller) & Right Play/Pause Button -->
+        <RelativeLayout
+            android:id="@+id/widget_current_footer"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_alignParentBottom="true"
+            android:paddingStart="11dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="5dp">
+
+            <ImageView
+                android:id="@+id/widget_btn_play_pause"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:background="@drawable/widget_play_btn_bg"
+                android:contentDescription="@string/cd_play_track"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_play" />
+
+            <LinearLayout
+                android:id="@+id/widget_current_text_area"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="8dp"
+                android:layout_toStartOf="@id/widget_btn_play_pause"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_current_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Horizonte Âmbar"
+                    android:textColor="#181615"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_current_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Lucas Ribeiro"
+                    android:textColor="#4E4742"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+        </RelativeLayout>
+    </RelativeLayout>
+</RelativeLayout>

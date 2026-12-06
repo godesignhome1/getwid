@@ -25,8 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,8 +54,7 @@ import com.example.model.PlaybackUiState
 import com.example.model.TrackItem
 import com.example.model.WidgetConfig
 import com.example.model.formatTrackTime
-import com.example.ui.components.AmbientWallpaperStage
-import com.example.ui.components.ArtistAvatarCircle
+import com.example.ui.components.AmbientCarouselStage
 import com.example.ui.components.CoverArtworkImage
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.StatusEmeraldBg
@@ -67,9 +66,7 @@ fun WidgetStudioScreen(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onSeek: (Float) -> Unit,
-    onToggleFavorite: () -> Unit,
-    onShare: () -> Unit,
+    onOpenActivePlayer: () -> Unit,
     onSelectTrack: (TrackItem) -> Unit,
     onSelectBackdrop: (BackdropPreset) -> Unit,
     onPinWidget: () -> Unit,
@@ -82,7 +79,7 @@ fun WidgetStudioScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Brand Header + Active Source Badge + Quick Pin Button
+        // Brand Header + Source Status + Pin Carousel Widget CTA
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -121,21 +118,19 @@ fun WidgetStudioScreen(
             }
         }
 
-        // Hero Interactive 2:1 Widget Stage
+        // Hero 3-Card Draggable Horizontal Carousel Stage
         item {
-            AmbientWallpaperStage(
+            AmbientCarouselStage(
                 state = state,
                 config = config,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
                 onPrevious = onPrevious,
-                onSeek = onSeek,
-                onToggleFavorite = onToggleFavorite,
-                onShare = onShare
+                onOpenActivePlayer = onOpenActivePlayer
             )
         }
 
-        // Wallpaper Swatches to Preview Glass Contrast
+        // Wallpaper Swatches to Preview Light Frosted Glass Contrast
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -158,7 +153,7 @@ fun WidgetStudioScreen(
             }
         }
 
-        // Quick Action Row: Import Local Audio & Customize Cover/Artist
+        // Quick Actions: Import Local Audio & Customize Glass/Blur
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -195,16 +190,16 @@ fun WidgetStudioScreen(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("customize_artwork_shortcut")
+                        .testTag("customize_style_shortcut")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PhotoLibrary,
+                        imageVector = Icons.Rounded.Tune,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.btn_custom_artwork),
+                        text = stringResource(R.string.btn_customize_cards),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -212,7 +207,7 @@ fun WidgetStudioScreen(
             }
         }
 
-        // Track Switcher Section
+        // Queue / Test Tracks List
         item {
             Text(
                 text = stringResource(R.string.section_tracks),
@@ -277,9 +272,9 @@ private fun BackdropSwatchChip(
     onClick: () -> Unit
 ) {
     val swatchColors = when (preset) {
-        BackdropPreset.AMBER_DUSK -> listOf(Color(0xFFA24B20), Color(0xFF2C231E))
+        BackdropPreset.CRIMSON_GOLD -> listOf(Color(0xFFA0171D), Color(0xFFC8901E))
         BackdropPreset.GRAPHITE_STUDIO -> listOf(Color(0xFF56565E), Color(0xFF1A1A1C))
-        BackdropPreset.MIDNIGHT_BLUE -> listOf(Color(0xFF285592), Color(0xFF161A2B))
+        BackdropPreset.MIDNIGHT_BLUE -> listOf(Color(0xFF285592), Color(0xFF6B355C))
         BackdropPreset.WARM_SAND -> listOf(Color(0xFFE7BA95), Color(0xFFD6C7BC))
     }
 
@@ -351,31 +346,18 @@ private fun TrackListCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Widescreen 2:1 miniature cover preview
+            // Square album cover thumbnail matching card style
             Box(
                 modifier = Modifier
-                    .width(74.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
             ) {
                 CoverArtworkImage(
                     customCoverUri = null,
-                    systemBitmap = null,
-                    embeddedBitmap = track.embeddedCoverBitmap,
+                    coverBitmap = track.coverBitmap,
                     resId = track.coverResId ?: R.drawable.img_cover_amber_soul_1795113974665,
                     contentDescription = track.title,
                     modifier = Modifier.fillMaxSize()
-                )
-                // Tiny artist photo badge on bottom-left corner of thumbnail
-                ArtistAvatarCircle(
-                    customArtistUri = null,
-                    artistResId = track.artistResId,
-                    fallbackBitmap = track.embeddedCoverBitmap,
-                    artistName = track.artist,
-                    size = 20.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(3.dp)
                 )
             }
 
@@ -389,7 +371,7 @@ private fun TrackListCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${track.artist} · ${track.album}",
+                    text = track.artist,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

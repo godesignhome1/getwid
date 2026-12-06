@@ -35,18 +35,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Real 2:1 Home Screen Music Widget -->
+        <!-- Real 3-Card Frosted Blur Carousel Home Screen Widget -->
         <receiver
             android:name=".widget.MusicWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_label_2x1">
+            android:label="@string/widget_label_carousel">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.widget.ACTION_PLAY_PAUSE" />
                 <action android:name="com.example.widget.ACTION_NEXT" />
                 <action android:name="com.example.widget.ACTION_PREV" />
-                <action android:name="com.example.widget.ACTION_TOGGLE_FAVORITE" />
-                <action android:name="com.example.widget.ACTION_SHARE" />
                 <action android:name="com.example.widget.ACTION_OPEN_PLAYER" />
             </intent-filter>
             <meta-data
@@ -54,7 +52,7 @@
                 android:resource="@xml/music_widget_info" />
         </receiver>
 
-        <!-- Real System MediaSession Listener (Spotify, YouTube Music, etc.) -->
+        <!-- Real System MediaSession Listener (Spotify, YouTube Music, Deezer, etc.) -->
         <service
             android:name=".media.MusicNotificationListenerService"
             android:exported="true"

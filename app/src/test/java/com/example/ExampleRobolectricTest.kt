@@ -23,13 +23,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `remote views widget layout inflates without forbidden views`() {
+    fun `three card carousel remote views inflates cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val remoteViews = MusicWidgetProvider.buildRemoteViews(context)
         val inflated = remoteViews.apply(context, FrameLayout(context))
         assertNotNull(inflated)
-        assertNotNull(inflated.findViewById(R.id.widget_artwork_bg))
+        assertNotNull(inflated.findViewById(R.id.widget_card_prev))
+        assertNotNull(inflated.findViewById(R.id.widget_card_next))
+        assertNotNull(inflated.findViewById(R.id.widget_current_backdrop))
+        assertNotNull(inflated.findViewById(R.id.widget_current_text_area))
+        assertNotNull(inflated.findViewById(R.id.widget_current_title))
+        assertNotNull(inflated.findViewById(R.id.widget_current_artist))
         assertNotNull(inflated.findViewById(R.id.widget_btn_play_pause))
-        assertNotNull(inflated.findViewById(R.id.widget_track_title))
     }
 }

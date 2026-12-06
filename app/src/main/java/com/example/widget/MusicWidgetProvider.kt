@@ -6,16 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.widget.RemoteViews
 import com.example.R
 import com.example.media.MusicStateHolder
-import com.example.model.FrameStyle
-import com.example.model.formatRemainingTime
-import com.example.model.formatTrackTime
 
 class MusicWidgetProvider : AppWidgetProvider() {
 
@@ -26,8 +21,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
     ) {
         MusicStateHolder.ensureInitialized(context)
         for (appWidgetId in appWidgetIds) {
-            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            updateSingleWidget(context, appWidgetManager, appWidgetId, options)
+            updateSingleWidget(context, appWidgetManager, appWidgetId)
         }
     }
 
@@ -39,7 +33,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         MusicStateHolder.ensureInitialized(context)
-        updateSingleWidget(context, appWidgetManager, appWidgetId, newOptions)
+        updateSingleWidget(context, appWidgetManager, appWidgetId)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -49,8 +43,6 @@ class MusicWidgetProvider : AppWidgetProvider() {
             ACTION_PLAY_PAUSE -> MusicStateHolder.togglePlayPause(context)
             ACTION_NEXT -> MusicStateHolder.skipToNext(context)
             ACTION_PREV -> MusicStateHolder.skipToPrevious(context)
-            ACTION_TOGGLE_FAVORITE -> MusicStateHolder.toggleFavorite(context)
-            ACTION_SHARE -> MusicStateHolder.shareCurrentTrack(context)
             ACTION_OPEN_PLAYER -> MusicStateHolder.openActivePlayer(context)
         }
     }
@@ -59,8 +51,6 @@ class MusicWidgetProvider : AppWidgetProvider() {
         const val ACTION_PLAY_PAUSE = "com.example.widget.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "com.example.widget.ACTION_NEXT"
         const val ACTION_PREV = "com.example.widget.ACTION_PREV"
-        const val ACTION_TOGGLE_FAVORITE = "com.example.widget.ACTION_TOGGLE_FAVORITE"
-        const val ACTION_SHARE = "com.example.widget.ACTION_SHARE"
         const val ACTION_OPEN_PLAYER = "com.example.widget.ACTION_OPEN_PLAYER"
 
         fun updateAllWidgets(context: Context) {
@@ -69,8 +59,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
             for (id in ids) {
-                val options = manager.getAppWidgetOptions(id)
-                updateSingleWidget(context, manager, id, options)
+                updateSingleWidget(context, manager, id)
             }
         }
 
@@ -80,7 +69,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             if (!manager.isRequestPinAppWidgetSupported) return false
             val provider = ComponentName(context, MusicWidgetProvider::class.java)
             val extras = Bundle().apply {
-                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, buildRemoteViews(context, null))
+                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, buildRemoteViews(context))
             }
             return runCatching {
                 manager.requestPinAppWidget(provider, extras, null)
@@ -90,134 +79,71 @@ class MusicWidgetProvider : AppWidgetProvider() {
         private fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int,
-            options: Bundle?
+            appWidgetId: Int
         ) {
-            appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, options))
+            appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context))
         }
 
-        fun buildRemoteViews(context: Context, options: Bundle? = null): RemoteViews {
+        fun buildRemoteViews(context: Context): RemoteViews {
             val state = MusicStateHolder.playbackState.value
             val config = MusicStateHolder.widgetConfig.value
-            val track = state.currentTrack
-            val density = context.resources.displayMetrics.density
 
-            val views = RemoteViews(context.packageName, R.layout.widget_music_2x1)
+            val views = RemoteViews(context.packageName, R.layout.widget_carousel_3card)
 
-            // Enforce panoramic 2:1 aspect ratio using true current-orientation dimensions:
-            // Portrait uses (MIN_WIDTH, MAX_HEIGHT); Landscape uses (MAX_WIDTH, MIN_HEIGHT).
-            // Never shrink horizontally in portrait so the widget always fills the full 2:1 width.
-            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val availWidthDp = if (isLandscape) {
-                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) ?: 0
-            } else {
-                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
-            }
-            val availHeightDp = if (isLandscape) {
-                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
-            } else {
-                options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
-            }
-
-            if (availWidthDp > 0 && availHeightDp > 0) {
-                val idealHeightDp = availWidthDp / 2f
-                if (availHeightDp > idealHeightDp + 4f) {
-                    val vPadPx = (((availHeightDp - idealHeightDp) / 2f) * density).toInt().coerceAtLeast(0)
-                    views.setViewPadding(R.id.widget_root_container, 0, vPadPx, 0, vPadPx)
-                } else {
-                    views.setViewPadding(R.id.widget_root_container, 0, 0, 0, 0)
-                }
-            } else {
-                views.setViewPadding(R.id.widget_root_container, 0, 0, 0, 0)
-            }
-
-            // Outer frame style
-            val outerBg = when (config.frameStyle) {
-                FrameStyle.SMOKED_DARK -> R.drawable.widget_glass_outer_dark
-                FrameStyle.FROSTED_LIGHT -> R.drawable.widget_glass_outer_light
-                FrameStyle.FRAMELESS -> R.drawable.widget_glass_outer_none
-            }
-            views.setInt(R.id.widget_outer_frame, "setBackgroundResource", outerBg)
-            val padPx = if (config.frameStyle == FrameStyle.FRAMELESS) {
-                0
-            } else {
-                (7 * density).toInt()
-            }
-            views.setViewPadding(R.id.widget_outer_frame, padPx, padPx, padPx, padPx)
-
-            // Rendered 2:1 cover artwork & circular artist avatar
-            val coverBmp = WidgetBitmapRenderer.renderArtworkBitmap(context, state, config)
-            views.setImageViewBitmap(R.id.widget_artwork_bg, coverBmp)
-
-            if (config.showArtistAvatar) {
-                views.setViewVisibility(R.id.widget_artist_avatar, View.VISIBLE)
-                val avatarBmp = WidgetBitmapRenderer.renderCircularArtistAvatar(context, state, config)
-                views.setImageViewBitmap(R.id.widget_artist_avatar, avatarBmp)
-            } else {
-                views.setViewVisibility(R.id.widget_artist_avatar, View.GONE)
-            }
-
-            // Primary & secondary labels in artist pill (artist + @handle or album)
-            views.setTextViewText(R.id.widget_primary_text, track.artist)
-            views.setTextViewText(
-                R.id.widget_secondary_text,
-                if (config.showTrackTitleFirst) track.album else track.artistHandle
+            // 1. Left Card (Previous Track, flat/upright at 50% opacity)
+            val prevBitmap = CarouselWidgetRenderer.renderSideFlatCard(
+                context = context,
+                track = state.previousTrack,
+                config = config
             )
+            views.setImageViewBitmap(R.id.widget_card_prev, prevBitmap)
 
-            // Top right glass action visibility
-            views.setViewVisibility(
-                R.id.widget_btn_share,
-                if (config.showShareButton) View.VISIBLE else View.GONE
+            // 2. Right Card (Next Track, flat/upright at 50% opacity)
+            val nextBitmap = CarouselWidgetRenderer.renderSideFlatCard(
+                context = context,
+                track = state.nextTrack,
+                config = config
             )
-            views.setViewVisibility(
-                R.id.widget_btn_favorite,
-                if (config.showFavoriteButton) View.VISIBLE else View.GONE
-            )
-            views.setImageViewResource(
-                R.id.widget_btn_favorite,
-                if (state.isCurrentFavorite) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart_outline
-            )
+            views.setImageViewBitmap(R.id.widget_card_next, nextBitmap)
 
-            // Track title (left) + remaining/total time (right) & progress bar
-            views.setTextViewText(R.id.widget_track_title, track.title)
-            val rightTime = if (config.showRemainingTime) {
-                formatRemainingTime(state.positionMs, state.durationMs)
-            } else {
-                formatTrackTime(state.durationMs)
-            }
-            views.setTextViewText(R.id.widget_time_remaining, rightTime)
-            val progressValue = (state.progressFraction * 1000f).toInt().coerceIn(0, 1000)
-            views.setProgressBar(R.id.widget_progress_bar, 1000, progressValue, false)
+            // 3. Center Card (Current Track, wallpaper-blending frosted blur + crisp cover)
+            val centerBitmap = CarouselWidgetRenderer.renderCenterCardBackdrop(
+                context = context,
+                track = state.currentTrack,
+                config = config
+            )
+            views.setImageViewBitmap(R.id.widget_current_backdrop, centerBitmap)
 
-            // Play/Pause icon
+            // Left-aligned Title (larger) & Artist (smaller)
+            views.setTextViewText(R.id.widget_current_title, state.currentTrack.title)
+            views.setTextViewText(R.id.widget_current_artist, state.currentTrack.artist)
+
+            // Right-aligned Play / Pause button
             views.setImageViewResource(
                 R.id.widget_btn_play_pause,
                 if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
             )
 
-            // Clicking anywhere on the widget surface or artist pill opens the active music player
-            val openPlayerPending = actionPendingIntent(context, ACTION_OPEN_PLAYER, 100)
-            views.setOnClickPendingIntent(R.id.widget_artwork_bg, openPlayerPending)
-            views.setOnClickPendingIntent(R.id.widget_artist_pill, openPlayerPending)
+            // Interactive PendingIntents
+            views.setOnClickPendingIntent(
+                R.id.widget_card_prev,
+                actionPendingIntent(context, ACTION_PREV, 201)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_card_next,
+                actionPendingIntent(context, ACTION_NEXT, 202)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_current_backdrop,
+                actionPendingIntent(context, ACTION_OPEN_PLAYER, 203)
+            )
             views.setOnClickPendingIntent(
                 R.id.widget_btn_play_pause,
-                actionPendingIntent(context, ACTION_PLAY_PAUSE, 101)
+                actionPendingIntent(context, ACTION_PLAY_PAUSE, 204)
             )
             views.setOnClickPendingIntent(
-                R.id.widget_btn_prev,
-                actionPendingIntent(context, ACTION_PREV, 102)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_btn_next,
-                actionPendingIntent(context, ACTION_NEXT, 103)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_btn_favorite,
-                actionPendingIntent(context, ACTION_TOGGLE_FAVORITE, 104)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_btn_share,
-                actionPendingIntent(context, ACTION_SHARE, 105)
+                R.id.widget_current_text_area,
+                actionPendingIntent(context, ACTION_OPEN_PLAYER, 205)
             )
 
             return views

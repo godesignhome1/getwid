@@ -5,15 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.SystemClock
-import android.view.KeyEvent
 import com.example.MainActivity
 import com.example.R
 import com.example.data.WidgetPreferencesRepository
-import com.example.model.DefaultPreviewTracks
+import com.example.model.DefaultCarouselTracks
 import com.example.model.MediaSource
 import com.example.model.PlaybackUiState
 import com.example.model.TrackItem
@@ -21,23 +18,20 @@ import com.example.model.WidgetConfig
 import com.example.widget.MusicWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
  * Process-wide reactive bridge synchronizing:
- * - The Compose studio UI
- * - Real system MediaSessions (via MusicNotificationListenerService)
+ * - The Compose 3-card draggable carousel preview
+ * - Real system MediaSessions (Spotify, YouTube Music, Deezer, etc.) with queue & track history
  * - Built-in & local audio playback
- * - The real 2:1 Android Home Screen Widget (MusicWidgetProvider)
+ * - The real Android Home Screen 3-card carousel widget (MusicWidgetProvider)
  */
 object MusicStateHolder {
 
@@ -53,8 +47,8 @@ object MusicStateHolder {
     private var appContext: Context? = null
     private var prefsRepo: WidgetPreferencesRepository? = null
     private var audioEngine: AmbientAudioEngine? = null
-    private var tickerJob: Job? = null
     private var activeSessionActivity: PendingIntent? = null
+    private var lastSystemTrack: TrackItem? = null
 
     private var systemTransportActions: SystemTransportActions? = null
 
@@ -63,7 +57,6 @@ object MusicStateHolder {
         fun pause()
         fun skipToNext()
         fun skipToPrevious()
-        fun seekTo(positionMs: Long)
         fun refreshActiveSession()
     }
 
@@ -83,9 +76,7 @@ object MusicStateHolder {
 
         scope.launch {
             val savedConfig = repo.widgetConfigFlow.first()
-            val savedFavs = repo.favoriteIdsFlow.first()
             _widgetConfig.value = savedConfig
-            _playbackState.update { it.copy(favoriteIds = savedFavs) }
             pushWidgetUpdate()
         }
 
@@ -114,72 +105,84 @@ object MusicStateHolder {
         artist: String,
         album: String,
         durationMs: Long,
-        positionMs: Long,
         isPlaying: Boolean,
         packageName: String,
         appLabel: String,
         albumArt: Bitmap?,
+        queuePrevious: TrackItem? = null,
+        queueNext: TrackItem? = null,
         sessionActivity: PendingIntent? = null
     ) {
         activeSessionActivity = sessionActivity
-        // Stop internal preview audio when an external player takes over
         if (isPlaying) {
             audioEngine?.stopAll()
         }
 
+        val cleanTitle = title.ifBlank { "Tocando agora" }
         val cleanArtist = artist.ifBlank { appLabel }
-        val handle = "@" + cleanArtist.lowercase()
-            .replace(Regex("[^a-z0-9]"), "")
-            .take(14)
-            .ifBlank { "artista" }
-
-        val trackId = "sys_${packageName}_${title.hashCode()}_${cleanArtist.hashCode()}"
-        val track = TrackItem(
+        val trackId = "sys_${packageName}_${cleanTitle.hashCode()}_${cleanArtist.hashCode()}"
+        val current = TrackItem(
             id = trackId,
-            title = title.ifBlank { "Sem título" },
+            title = cleanTitle,
             artist = cleanArtist,
-            artistHandle = handle,
             album = album.ifBlank { appLabel },
             durationMs = durationMs.coerceAtLeast(1_000L),
-            coverResId = null,
-            artistResId = null
+            coverBitmap = albumArt
         )
 
-        _playbackState.update { current ->
-            current.copy(
-                currentTrack = track,
+        val prevState = _playbackState.value
+        if (prevState.source == MediaSource.SYSTEM_SESSION && prevState.currentTrack.id != current.id) {
+            lastSystemTrack = prevState.currentTrack
+        }
+
+        val resolvedPrev = queuePrevious ?: lastSystemTrack ?: TrackItem(
+            id = "sys_prev_placeholder_$packageName",
+            title = "Anterior",
+            artist = appLabel,
+            coverBitmap = albumArt,
+            coverResId = R.drawable.img_cover_velvet_night_1795113975295
+        )
+        val resolvedNext = queueNext ?: TrackItem(
+            id = "sys_next_placeholder_$packageName",
+            title = "Próxima",
+            artist = appLabel,
+            coverBitmap = albumArt,
+            coverResId = R.drawable.img_artist_marina_1795113975156
+        )
+
+        _playbackState.update { state ->
+            state.copy(
+                currentTrack = current,
+                previousTrack = resolvedPrev,
+                nextTrack = resolvedNext,
                 isPlaying = isPlaying,
-                positionMs = positionMs.coerceIn(0L, track.durationMs),
-                durationMs = track.durationMs,
                 source = MediaSource.SYSTEM_SESSION,
                 activePackageName = packageName,
                 activeAppLabel = appLabel,
-                systemCoverBitmap = albumArt,
                 isNotificationAccessGranted = true
             )
         }
-
-        if (isPlaying) startProgressTicker() else stopProgressTicker()
         pushWidgetUpdate()
     }
 
     fun clearSystemSession() {
         activeSessionActivity = null
+        lastSystemTrack = null
         if (_playbackState.value.source == MediaSource.SYSTEM_SESSION) {
-            val fallback = _playbackState.value.tracks.firstOrNull() ?: DefaultPreviewTracks.first()
+            val list = _playbackState.value.tracks.ifEmpty { DefaultCarouselTracks }
+            val centerIdx = 1.coerceAtMost(list.lastIndex)
+            val current = list[centerIdx]
             _playbackState.update {
                 it.copy(
-                    currentTrack = fallback,
+                    currentTrack = current,
+                    previousTrack = neighborTrack(list, centerIdx, -1),
+                    nextTrack = neighborTrack(list, centerIdx, +1),
                     isPlaying = false,
-                    positionMs = 52_000L.coerceAtMost(fallback.durationMs),
-                    durationMs = fallback.durationMs,
-                    source = if (fallback.localAudioUri != null) MediaSource.LOCAL_FILE else MediaSource.BUILT_IN_PREVIEW,
+                    source = if (current.localAudioUri != null) MediaSource.LOCAL_FILE else MediaSource.BUILT_IN_PREVIEW,
                     activePackageName = null,
-                    activeAppLabel = null,
-                    systemCoverBitmap = null
+                    activeAppLabel = null
                 )
             }
-            stopProgressTicker()
             pushWidgetUpdate()
         }
     }
@@ -199,19 +202,17 @@ object MusicStateHolder {
 
         if (state.isPlaying) {
             audioEngine?.stopAll()
-            stopProgressTicker()
             _playbackState.update { it.copy(isPlaying = false) }
         } else {
             val track = state.currentTrack
             if (track.localAudioUri != null) {
-                audioEngine?.playLocalAudio(track.localAudioUri, state.positionMs) {
+                audioEngine?.playLocalAudio(track.localAudioUri, 0L) {
                     scope.launch { skipToNext(context) }
                 }
             } else {
                 audioEngine?.playSynthPreset(track.synthPresetIndex)
             }
             _playbackState.update { it.copy(isPlaying = true) }
-            startProgressTicker()
         }
         pushWidgetUpdate()
     }
@@ -225,9 +226,9 @@ object MusicStateHolder {
         }
         val list = state.tracks
         if (list.isEmpty()) return
-        val idx = list.indexOfFirst { it.id == state.currentTrack.id }
-        val nextTrack = list[(idx + 1) % list.size]
-        selectTrack(context, nextTrack, autoPlay = state.isPlaying)
+        val idx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
+        val nextIdx = (idx + 1) % list.size
+        selectTrackAt(context, list, nextIdx, autoPlay = state.isPlaying)
     }
 
     fun skipToPrevious(context: Context) {
@@ -239,25 +240,39 @@ object MusicStateHolder {
         }
         val list = state.tracks
         if (list.isEmpty()) return
-        val idx = list.indexOfFirst { it.id == state.currentTrack.id }
-        val prevIdx = if (idx <= 0) list.lastIndex else idx - 1
-        selectTrack(context, list[prevIdx], autoPlay = state.isPlaying)
+        val idx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
+        val prevIdx = if (idx == 0) list.lastIndex else idx - 1
+        selectTrackAt(context, list, prevIdx, autoPlay = state.isPlaying)
     }
 
     fun selectTrack(context: Context, track: TrackItem, autoPlay: Boolean = true) {
         ensureInitialized(context)
+        val list = _playbackState.value.tracks
+        val idx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        selectTrackAt(context, list, idx, autoPlay = autoPlay)
+    }
+
+    private fun selectTrackAt(
+        context: Context,
+        list: List<TrackItem>,
+        index: Int,
+        autoPlay: Boolean
+    ) {
+        if (list.isEmpty()) return
         audioEngine?.stopAll()
+        val track = list[index]
         val src = if (track.localAudioUri != null) MediaSource.LOCAL_FILE else MediaSource.BUILT_IN_PREVIEW
+
         _playbackState.update {
             it.copy(
                 currentTrack = track,
-                positionMs = 0L,
-                durationMs = track.durationMs,
+                previousTrack = neighborTrack(list, index, -1),
+                nextTrack = neighborTrack(list, index, +1),
                 isPlaying = autoPlay,
-                source = src,
-                systemCoverBitmap = null
+                source = src
             )
         }
+
         if (autoPlay) {
             if (track.localAudioUri != null) {
                 audioEngine?.playLocalAudio(track.localAudioUri, 0L) {
@@ -266,58 +281,18 @@ object MusicStateHolder {
             } else {
                 audioEngine?.playSynthPreset(track.synthPresetIndex)
             }
-            startProgressTicker()
-        } else {
-            stopProgressTicker()
         }
         pushWidgetUpdate()
     }
 
-    fun seekToFraction(context: Context, fraction: Float) {
-        ensureInitialized(context)
-        val state = _playbackState.value
-        val targetMs = (fraction.coerceIn(0f, 1f) * state.durationMs).toLong()
-        if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
-            systemTransportActions?.seekTo(targetMs)
-        } else if (state.currentTrack.localAudioUri != null) {
-            audioEngine?.seekLocalTo(targetMs)
-        }
-        _playbackState.update { it.copy(positionMs = targetMs) }
-        pushWidgetUpdate()
-    }
-
-    fun toggleFavorite(context: Context) {
-        ensureInitialized(context)
-        val currentId = _playbackState.value.currentTrack.id
-        val updated = _playbackState.value.favoriteIds.toMutableSet().apply {
-            if (contains(currentId)) remove(currentId) else add(currentId)
-        }
-        _playbackState.update { it.copy(favoriteIds = updated) }
-        scope.launch {
-            prefsRepo?.saveFavorites(updated)
-        }
-        pushWidgetUpdate()
-    }
-
-    fun shareCurrentTrack(context: Context) {
-        val track = _playbackState.value.currentTrack
-        val shareBody = context.getString(R.string.share_track_template, track.title, track.artist)
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, track.title)
-            putExtra(Intent.EXTRA_TEXT, shareBody)
-        }
-        val chooser = Intent.createChooser(
-            sendIntent,
-            context.getString(R.string.share_chooser_title)
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(chooser) }
+    private fun neighborTrack(list: List<TrackItem>, index: Int, delta: Int): TrackItem {
+        val size = list.size
+        val target = ((index + delta) % size + size) % size
+        return list[target]
     }
 
     /**
-     * Opens the currently playing music app (e.g. YouTube Music, Spotify, Deezer).
+     * Opens the currently playing music app (YouTube Music, Spotify, Deezer, etc.).
      * Falls back to FramePlay when playing built-in/local audio.
      */
     fun openActivePlayer(context: Context) {
@@ -325,14 +300,12 @@ object MusicStateHolder {
         val state = _playbackState.value
 
         if (state.source == MediaSource.SYSTEM_SESSION) {
-            // 1. Try the player's official Now Playing PendingIntent
             val sent = runCatching {
                 activeSessionActivity?.send()
                 activeSessionActivity != null
             }.getOrDefault(false)
             if (sent) return
 
-            // 2. Fallback to launching the player app by its package name
             val pkg = state.activePackageName
             if (!pkg.isNullOrBlank()) {
                 val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
@@ -345,7 +318,6 @@ object MusicStateHolder {
             }
         }
 
-        // 3. Fallback when using built-in/local player: open FramePlay
         val appIntent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
@@ -388,71 +360,24 @@ object MusicStateHolder {
             }
             retriever.release()
 
-            val handle = "@" + artist.lowercase().replace(Regex("[^a-z0-9]"), "").take(14)
-                .ifBlank { "local" }
-
             val item = TrackItem(
                 id = "local_${uri.toString().hashCode()}",
                 title = title,
                 artist = artist,
-                artistHandle = handle,
                 album = album,
                 durationMs = durationMs,
                 coverResId = R.drawable.img_cover_velvet_night_1795113975295,
-                artistResId = R.drawable.img_artist_marina_1795113975156,
                 localAudioUri = uri.toString(),
-                embeddedCoverBitmap = embeddedArt
+                coverBitmap = embeddedArt
             )
 
-            _playbackState.update { state ->
-                val filtered = state.tracks.filterNot { it.id == item.id }
-                state.copy(tracks = listOf(item) + filtered)
-            }
-            selectTrack(context, item, autoPlay = true)
+            val newList = listOf(item) + _playbackState.value.tracks.filterNot { it.id == item.id }
+            _playbackState.update { it.copy(tracks = newList) }
+            selectTrackAt(context, newList, 0, autoPlay = true)
             item
         } catch (_: Exception) {
             null
         }
-    }
-
-    fun dispatchFallbackSystemMediaKey(context: Context, keyCode: Int) {
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val eventTime = SystemClock.uptimeMillis()
-        am.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
-        am.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0))
-    }
-
-    private fun startProgressTicker() {
-        if (tickerJob?.isActive == true) return
-        tickerJob = scope.launch {
-            var widgetTickCounter = 0
-            while (isActive && _playbackState.value.isPlaying) {
-                delay(1_000L)
-                val state = _playbackState.value
-                if (!state.isPlaying) break
-                val localPos = if (state.source == MediaSource.LOCAL_FILE) {
-                    audioEngine?.currentLocalPositionMs()
-                } else null
-                val nextPos = localPos ?: (state.positionMs + 1_000L)
-
-                if (nextPos >= state.durationMs && state.source != MediaSource.SYSTEM_SESSION) {
-                    appContext?.let { skipToNext(it) }
-                } else {
-                    _playbackState.update {
-                        it.copy(positionMs = nextPos.coerceAtMost(it.durationMs))
-                    }
-                    widgetTickCounter++
-                    if (widgetTickCounter % 2 == 0) {
-                        pushWidgetUpdate()
-                    }
-                }
-            }
-        }
-    }
-
-    private fun stopProgressTicker() {
-        tickerJob?.cancel()
-        tickerJob = null
     }
 
     fun pushWidgetUpdate() {

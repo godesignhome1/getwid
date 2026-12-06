@@ -18,11 +18,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -65,7 +65,7 @@ private enum class StudioTab(
     val unselectedIcon: ImageVector,
     val tag: String
 ) {
-    WIDGET(R.string.nav_widget, Icons.Rounded.Widgets, Icons.Outlined.Widgets, "nav_widget_tab"),
+    WIDGET(R.string.nav_widget, Icons.Rounded.ViewCarousel, Icons.Outlined.ViewCarousel, "nav_widget_tab"),
     STYLE(R.string.nav_style, Icons.Rounded.Palette, Icons.Outlined.Palette, "nav_style_tab"),
     CONNECT(R.string.nav_connect, Icons.Rounded.Link, Icons.Outlined.Link, "nav_connect_tab")
 }
@@ -83,12 +83,10 @@ fun FramePlayApp(
     var currentTab by rememberSaveable { mutableStateOf(StudioTab.WIDGET) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Refresh real NotificationListenerService state whenever returning from Android Settings
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()
     }
 
-    // Back press from secondary tabs returns to primary Widget tab
     BackHandler(enabled = currentTab != StudioTab.WIDGET) {
         currentTab = StudioTab.WIDGET
     }
@@ -99,21 +97,12 @@ fun FramePlayApp(
         viewModel.clearBanner()
     }
 
-    // Zero-permission Android Photo Picker for custom Album Cover
     val coverPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) viewModel.setCustomCoverUri(uri)
     }
 
-    // Zero-permission Android Photo Picker for custom Artist Portrait
-    val artistPhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) viewModel.setCustomArtistUri(uri)
-    }
-
-    // Zero-permission SAF Document Picker for importing real local audio files
     val localAudioPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -249,9 +238,7 @@ fun FramePlayApp(
                             onPlayPause = viewModel::togglePlayPause,
                             onNext = viewModel::skipNext,
                             onPrevious = viewModel::skipPrevious,
-                            onSeek = viewModel::seekTo,
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onShare = viewModel::shareTrack,
+                            onOpenActivePlayer = viewModel::openActivePlayer,
                             onSelectTrack = viewModel::selectTrack,
                             onSelectBackdrop = viewModel::setBackdropPreset,
                             onPinWidget = viewModel::requestPinWidget,
@@ -266,25 +253,13 @@ fun FramePlayApp(
                             onPlayPause = viewModel::togglePlayPause,
                             onNext = viewModel::skipNext,
                             onPrevious = viewModel::skipPrevious,
-                            onSeek = viewModel::seekTo,
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onShare = viewModel::shareTrack,
-                            onLayoutStyleChange = viewModel::setLayoutStyle,
-                            onFrameStyleChange = viewModel::setFrameStyle,
+                            onOpenActivePlayer = viewModel::openActivePlayer,
+                            onFrostedToneChange = viewModel::setFrostedTone,
+                            onBlurStrengthChange = viewModel::setBlurStrength,
                             onCornerRadiusChange = viewModel::setCornerRadius,
-                            onGlassOpacityChange = viewModel::setGlassOpacity,
-                            onShowArtistAvatarChange = viewModel::setShowArtistAvatar,
-                            onShowShareButtonChange = viewModel::setShowShareButton,
-                            onShowFavoriteButtonChange = viewModel::setShowFavoriteButton,
-                            onShowRemainingTimeChange = viewModel::setShowRemainingTime,
-                            onShowTrackTitleFirstChange = viewModel::setShowTrackTitleFirst,
+                            onCardOpacityChange = viewModel::setCardOpacity,
                             onPickCustomCover = {
                                 coverPhotoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            onPickCustomArtist = {
-                                artistPhotoPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },

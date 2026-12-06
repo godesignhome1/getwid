@@ -4,14 +4,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import com.example.model.TrackItem
 
 /**
  * Connects to active Android system MediaSessions (Spotify, YouTube Music, Deezer, Apple Music, etc.)
- * to mirror album cover, artist, title, progress, and dispatch real playback controls from the 2:1 widget.
+ * to mirror the current track, queue neighbors (previous & next), album art, and playback controls.
  */
 class MusicNotificationListenerService : NotificationListenerService() {
 
@@ -29,6 +31,10 @@ class MusicNotificationListenerService : NotificationListenerService() {
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
+            publishControllerState(activeController)
+        }
+
+        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) {
             publishControllerState(activeController)
         }
 
@@ -59,10 +65,6 @@ class MusicNotificationListenerService : NotificationListenerService() {
 
             override fun skipToPrevious() {
                 activeController?.transportControls?.skipToPrevious()
-            }
-
-            override fun seekTo(positionMs: Long) {
-                activeController?.transportControls?.seekTo(positionMs)
             }
 
             override fun refreshActiveSession() {
@@ -141,24 +143,59 @@ class MusicNotificationListenerService : NotificationListenerService() {
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
 
         val isPlaying = pbState?.state == PlaybackState.STATE_PLAYING
-        val position = pbState?.position?.coerceAtLeast(0L) ?: 0L
 
         val appLabel = runCatching {
             val ai = packageManager.getApplicationInfo(controller.packageName, 0)
             packageManager.getApplicationLabel(ai).toString()
         }.getOrDefault(controller.packageName)
 
+        // Attempt to read real previous & next items from the MediaSession queue
+        val queue = runCatching { controller.queue }.getOrNull().orEmpty()
+        val activeQueueId = pbState?.activeQueueItemId ?: MediaSession.QueueItem.UNKNOWN_ID.toLong()
+        var queuePrev: TrackItem? = null
+        var queueNext: TrackItem? = null
+
+        if (queue.isNotEmpty()) {
+            val currentIdx = queue.indexOfFirst { it.queueId == activeQueueId }
+                .takeIf { it >= 0 }
+                ?: queue.indexOfFirst {
+                    it.description.title?.toString().equals(title, ignoreCase = true)
+                }
+
+            if (currentIdx >= 0) {
+                queue.getOrNull(currentIdx - 1)?.let { item ->
+                    queuePrev = item.toTrackItem(prefix = "qprev_${controller.packageName}", fallbackArtist = appLabel)
+                }
+                queue.getOrNull(currentIdx + 1)?.let { item ->
+                    queueNext = item.toTrackItem(prefix = "qnext_${controller.packageName}", fallbackArtist = appLabel)
+                }
+            }
+        }
+
         MusicStateHolder.updateFromSystemSession(
             title = title,
             artist = artist,
             album = album,
             durationMs = duration,
-            positionMs = position,
             isPlaying = isPlaying,
             packageName = controller.packageName,
             appLabel = appLabel,
             albumArt = artBitmap,
+            queuePrevious = queuePrev,
+            queueNext = queueNext,
             sessionActivity = controller.sessionActivity
+        )
+    }
+
+    private fun MediaSession.QueueItem.toTrackItem(prefix: String, fallbackArtist: String): TrackItem {
+        val desc = description
+        val qTitle = desc.title?.toString()?.takeIf { it.isNotBlank() } ?: "Faixa na fila"
+        val qArtist = desc.subtitle?.toString()?.takeIf { it.isNotBlank() } ?: fallbackArtist
+        return TrackItem(
+            id = "${prefix}_${queueId}_${qTitle.hashCode()}",
+            title = qTitle,
+            artist = qArtist,
+            coverBitmap = desc.iconBitmap
         )
     }
 
