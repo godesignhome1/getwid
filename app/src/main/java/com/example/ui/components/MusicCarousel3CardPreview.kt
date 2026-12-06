@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -68,12 +70,16 @@ import com.example.model.WidgetConfig
 import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.widget.CarouselWidgetRenderer
 import com.example.widget.FastBlur
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
  * Atmospheric studio stage showcasing the interactive 3-card horizontal music carousel.
- * Cards use translucent light frosted glass so the wallpaper behind visibly blends through.
+ * - Exact 1:1 square album artwork on all 3 cards
+ * - Center card uses light frosted cover-blurred background
+ * - Side cards sit flat/upright at 50% opacity with wallpaper-blending frosted glass
+ * - Smooth staggered cascade animation across all 3 cards whenever the track changes
  */
 @Composable
 fun AmbientCarouselStage(
@@ -214,12 +220,10 @@ fun AmbientCarouselStage(
 }
 
 /**
- * Interactive 3-Card Horizontal Carousel:
- * - Left Card (Previous): straight/flat upright (no perspective tilt) at 50% opacity
- * - Center Card (Playing): front & center, 100% opacity, light frosted glass blending with wallpaper,
- *   left-aligned Title (larger) & Artist (smaller), Play/Pause button on the right
- * - Right Card (Next): straight/flat upright (no perspective tilt) at 50% opacity
- * Supports smooth horizontal drag to glide between Previous / Current / Next tracks.
+ * Interactive 3-Card Horizontal Carousel with staggered cascade animation on track change:
+ * - All album covers maintain a strict 1:1 square aspect ratio.
+ * - Left & Right cards stay flat/upright at 50% opacity with wallpaper-blended frosted blur.
+ * - Center card uses light frosted cover-blurred background with Play/Pause on the right.
  */
 @Composable
 fun MusicCarousel3CardWidget(
@@ -234,9 +238,50 @@ fun MusicCarousel3CardWidget(
     val scope = rememberCoroutineScope()
     val dragProgress = remember { Animatable(0f) } // -1f = dragging left (next), +1f = dragging right (prev)
 
+    // Independent staggered cascade wave Animatables (1f = entering offset, 0f = settled)
+    val prevCascade = remember { Animatable(0f) }
+    val centerCascade = remember { Animatable(0f) }
+    val nextCascade = remember { Animatable(0f) }
+
+    // Trigger staggered cascade waterfall whenever a track changes (drag, tap, track list, or external player)
+    LaunchedEffect(state.transitionSequence) {
+        if (state.transitionSequence <= 0L) return@LaunchedEffect
+        val springSpec = spring<Float>(
+            dampingRatio = 0.74f,
+            stiffness = 340f
+        )
+        prevCascade.snapTo(1f)
+        centerCascade.snapTo(1f)
+        nextCascade.snapTo(1f)
+
+        if (state.transitionDirection >= 0) {
+            // Forward cascade: Right -> Center -> Left
+            launch { nextCascade.animateTo(0f, springSpec) }
+            launch {
+                delay(65L)
+                centerCascade.animateTo(0f, springSpec)
+            }
+            launch {
+                delay(130L)
+                prevCascade.animateTo(0f, springSpec)
+            }
+        } else {
+            // Backward cascade: Left -> Center -> Right
+            launch { prevCascade.animateTo(0f, springSpec) }
+            launch {
+                delay(65L)
+                centerCascade.animateTo(0f, springSpec)
+            }
+            launch {
+                delay(130L)
+                nextCascade.animateTo(0f, springSpec)
+            }
+        }
+    }
+
     fun animateToNext() {
         scope.launch {
-            dragProgress.animateTo(-1f, tween(durationMillis = 220))
+            dragProgress.animateTo(-0.55f, tween(durationMillis = 150))
             onNext()
             dragProgress.snapTo(0f)
         }
@@ -244,7 +289,7 @@ fun MusicCarousel3CardWidget(
 
     fun animateToPrevious() {
         scope.launch {
-            dragProgress.animateTo(1f, tween(durationMillis = 220))
+            dragProgress.animateTo(0.55f, tween(durationMillis = 150))
             onPrevious()
             dragProgress.snapTo(0f)
         }
@@ -253,7 +298,6 @@ fun MusicCarousel3CardWidget(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(238.dp)
             .testTag("music_carousel_3card_preview")
             .pointerInput(state.currentTrack.id) {
                 val dragSpanPx = (size.width * 0.44f).coerceAtLeast(160f)
@@ -290,100 +334,123 @@ fun MusicCarousel3CardWidget(
             },
         contentAlignment = Alignment.Center
     ) {
+        val density = LocalDensity.current
         val availableWidthDp = maxWidth
-        val cardWidth = (availableWidthDp * 0.52f).coerceIn(164.dp, 206.dp)
-        val cardHeight = 224.dp
-        val sideOffsetPx = with(LocalDensity.current) { (cardWidth * 0.56f).toPx() }
+        val cardWidth = (availableWidthDp * 0.50f).coerceIn(156.dp, 196.dp)
+        // Exact card height computed from 1:1 square artwork (cardWidth - 16.dp horizontal padding) + footer
+        val artSquareSize = cardWidth - 16.dp
+        val cardHeight = artSquareSize + 62.dp
+        val stageHeight = cardHeight + 24.dp
+
+        val sideOffsetPx = with(density) { (cardWidth * 0.58f).toPx() }
+        val cascadeDropPx = with(density) { 18.dp.toPx() }
+        val dirSign = if (state.transitionDirection >= 0) 1f else -1f
         val p = dragProgress.value // -1..+1
 
-        // --- LEFT CARD (Previous Track: flat upright, 50% opacity at rest) ---
-        val prevProgress = (-1f + p).coerceIn(-1.5f, 0.5f)
-        val prevFocus = (1f - abs(prevProgress)).coerceIn(0f, 1f)
-        val prevScale = lerp(0.84f, 1f, prevFocus)
-        val prevTx = prevProgress * sideOffsetPx
-        val prevAlpha = lerp(0.50f, 1f, prevFocus)
-        val prevZ = if (p > 0.35f) 3f else 1f
-
-        FrostedCarouselCard(
-            track = state.previousTrack,
-            customCoverUri = null,
-            config = config,
-            useCoverBlurBackground = false,
-            showPlayButton = false,
-            isPlaying = false,
-            onPlayPause = {},
-            onCardClick = { animateToPrevious() },
+        Box(
             modifier = Modifier
-                .width(cardWidth)
-                .height(cardHeight)
-                .zIndex(prevZ)
-                .graphicsLayer {
-                    translationX = prevTx
-                    scaleX = prevScale
-                    scaleY = prevScale
-                    alpha = prevAlpha
-                }
-                .testTag("carousel_card_previous")
-        )
+                .fillMaxWidth()
+                .height(stageHeight),
+            contentAlignment = Alignment.Center
+        ) {
+            // --- LEFT CARD (Previous Track: flat upright, 50% opacity at rest, exact 1:1 art) ---
+            val prevProgress = (-1f + p).coerceIn(-1.5f, 0.5f)
+            val prevFocus = (1f - abs(prevProgress)).coerceIn(0f, 1f)
+            val prevW = prevCascade.value
+            val prevScale = lerp(0.84f, 1f, prevFocus) * lerp(1f, 0.88f, prevW)
+            val prevTx = prevProgress * sideOffsetPx + dirSign * prevW * sideOffsetPx * 0.42f
+            val prevTy = prevW * cascadeDropPx
+            val prevAlpha = (lerp(0.50f, 1f, prevFocus) * lerp(1f, 0.35f, prevW)).coerceIn(0f, 1f)
+            val prevZ = if (p > 0.35f) 3f else 1f
 
-        // --- RIGHT CARD (Next Track: flat upright, 50% opacity at rest) ---
-        val nextProgress = (1f + p).coerceIn(-0.5f, 1.5f)
-        val nextFocus = (1f - abs(nextProgress)).coerceIn(0f, 1f)
-        val nextScale = lerp(0.84f, 1f, nextFocus)
-        val nextTx = nextProgress * sideOffsetPx
-        val nextAlpha = lerp(0.50f, 1f, nextFocus)
-        val nextZ = if (p < -0.35f) 3f else 1f
+            FrostedCarouselCard(
+                track = state.previousTrack,
+                customCoverUri = null,
+                config = config,
+                useCoverBlurBackground = false,
+                showPlayButton = false,
+                isPlaying = false,
+                onPlayPause = {},
+                onCardClick = { animateToPrevious() },
+                modifier = Modifier
+                    .width(cardWidth)
+                    .height(cardHeight)
+                    .zIndex(prevZ)
+                    .graphicsLayer {
+                        translationX = prevTx
+                        translationY = prevTy
+                        scaleX = prevScale
+                        scaleY = prevScale
+                        alpha = prevAlpha
+                    }
+                    .testTag("carousel_card_previous")
+            )
 
-        FrostedCarouselCard(
-            track = state.nextTrack,
-            customCoverUri = null,
-            config = config,
-            useCoverBlurBackground = false,
-            showPlayButton = false,
-            isPlaying = false,
-            onPlayPause = {},
-            onCardClick = { animateToNext() },
-            modifier = Modifier
-                .width(cardWidth)
-                .height(cardHeight)
-                .zIndex(nextZ)
-                .graphicsLayer {
-                    translationX = nextTx
-                    scaleX = nextScale
-                    scaleY = nextScale
-                    alpha = nextAlpha
-                }
-                .testTag("carousel_card_next")
-        )
+            // --- RIGHT CARD (Next Track: flat upright, 50% opacity at rest, exact 1:1 art) ---
+            val nextProgress = (1f + p).coerceIn(-0.5f, 1.5f)
+            val nextFocus = (1f - abs(nextProgress)).coerceIn(0f, 1f)
+            val nextW = nextCascade.value
+            val nextScale = lerp(0.84f, 1f, nextFocus) * lerp(1f, 0.88f, nextW)
+            val nextTx = nextProgress * sideOffsetPx + dirSign * nextW * sideOffsetPx * 0.42f
+            val nextTy = nextW * cascadeDropPx
+            val nextAlpha = (lerp(0.50f, 1f, nextFocus) * lerp(1f, 0.35f, nextW)).coerceIn(0f, 1f)
+            val nextZ = if (p < -0.35f) 3f else 1f
 
-        // --- CENTER CARD (Currently Playing Track: front, cover-blurred light frosted backdrop) ---
-        val centerFocus = (1f - abs(p)).coerceIn(0f, 1f)
-        val centerScale = lerp(0.84f, 1f, centerFocus)
-        val centerTx = p * sideOffsetPx
-        val centerAlpha = lerp(0.50f, 1f, centerFocus)
-        val centerZ = if (abs(p) > 0.35f) 1.5f else 4f
+            FrostedCarouselCard(
+                track = state.nextTrack,
+                customCoverUri = null,
+                config = config,
+                useCoverBlurBackground = false,
+                showPlayButton = false,
+                isPlaying = false,
+                onPlayPause = {},
+                onCardClick = { animateToNext() },
+                modifier = Modifier
+                    .width(cardWidth)
+                    .height(cardHeight)
+                    .zIndex(nextZ)
+                    .graphicsLayer {
+                        translationX = nextTx
+                        translationY = nextTy
+                        scaleX = nextScale
+                        scaleY = nextScale
+                        alpha = nextAlpha
+                    }
+                    .testTag("carousel_card_next")
+            )
 
-        FrostedCarouselCard(
-            track = state.currentTrack,
-            customCoverUri = config.customCoverUri,
-            config = config,
-            useCoverBlurBackground = true,
-            showPlayButton = true,
-            isPlaying = state.isPlaying,
-            onPlayPause = onPlayPause,
-            onCardClick = onOpenActivePlayer,
-            modifier = Modifier
-                .width(cardWidth)
-                .height(cardHeight)
-                .zIndex(centerZ)
-                .graphicsLayer {
-                    translationX = centerTx
-                    scaleX = centerScale
-                    scaleY = centerScale
-                    alpha = centerAlpha
-                }
-                .testTag("carousel_card_current")
-        )
+            // --- CENTER CARD (Currently Playing Track: front, cover-blurred light frosted backdrop, exact 1:1 art) ---
+            val centerFocus = (1f - abs(p)).coerceIn(0f, 1f)
+            val centerW = centerCascade.value
+            val centerScale = lerp(0.84f, 1f, centerFocus) * lerp(1f, 0.90f, centerW)
+            val centerTx = p * sideOffsetPx + dirSign * centerW * sideOffsetPx * 0.38f
+            val centerTy = centerW * (cascadeDropPx * 0.85f)
+            val centerAlpha = (lerp(0.50f, 1f, centerFocus) * lerp(1f, 0.45f, centerW)).coerceIn(0f, 1f)
+            val centerZ = if (abs(p) > 0.35f) 1.5f else 4f
+
+            FrostedCarouselCard(
+                track = state.currentTrack,
+                customCoverUri = config.customCoverUri,
+                config = config,
+                useCoverBlurBackground = true,
+                showPlayButton = true,
+                isPlaying = state.isPlaying,
+                onPlayPause = onPlayPause,
+                onCardClick = onOpenActivePlayer,
+                modifier = Modifier
+                    .width(cardWidth)
+                    .height(cardHeight)
+                    .zIndex(centerZ)
+                    .graphicsLayer {
+                        translationX = centerTx
+                        translationY = centerTy
+                        scaleX = centerScale
+                        scaleY = centerScale
+                        alpha = centerAlpha
+                    }
+                    .testTag("carousel_card_current")
+            )
+        }
     }
 }
 
@@ -405,11 +472,12 @@ private fun FrostedCarouselCard(
     val cardShape = RoundedCornerShape(outerRadius)
     val artShape = RoundedCornerShape(innerRadius)
 
-    // Center card uses previous cover-blurred frosted backdrop; side cards blend with wallpaper
+    // Center card uses cover-blurred frosted backdrop; side cards blend with wallpaper
     val blurredCoverBitmap = remember(
         useCoverBlurBackground,
         track.id,
         track.coverBitmap,
+        track.coverUri,
         track.coverResId,
         customCoverUri,
         config.blurStrength
@@ -501,7 +569,7 @@ private fun FrostedCarouselCard(
                 onClick = onCardClick
             )
     ) {
-        // Center card previous blur configuration: blurred album art + light frosted veil
+        // Center card blur configuration: blurred album art + light frosted veil
         if (useCoverBlurBackground) {
             if (blurredCoverBitmap != null) {
                 Image(
@@ -518,30 +586,29 @@ private fun FrostedCarouselCard(
             )
         }
 
-        // Card Content: Rounded Album Photo on top + Left-aligned Title/Artist & Right Play Button below
+        // Card Content: Strict 1:1 Square Album Photo on top + Left-aligned Title/Artist & Right Play Button below
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 9.dp),
+                .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .aspectRatio(1f)
                     .clip(artShape)
-                    .background(Color(0xFF221F1E))
+                    .background(Color.Black)
             ) {
                 CoverArtworkImage(
                     customCoverUri = customCoverUri,
                     coverBitmap = track.coverBitmap,
+                    coverUri = track.coverUri,
                     resId = track.coverResId,
                     contentDescription = stringResource(R.string.cd_album_cover),
                     modifier = Modifier.fillMaxSize()
                 )
             }
-
-            Spacer(Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier
@@ -612,6 +679,7 @@ private fun FrostedCarouselCard(
 fun CoverArtworkImage(
     customCoverUri: String?,
     coverBitmap: android.graphics.Bitmap?,
+    coverUri: String? = null,
     resId: Int?,
     contentDescription: String,
     modifier: Modifier = Modifier
@@ -629,6 +697,16 @@ fun CoverArtworkImage(
             Image(
                 bitmap = coverBitmap.asImageBitmap(),
                 contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+            )
+        }
+        !coverUri.isNullOrBlank() -> {
+            AsyncImage(
+                model = coverUri,
+                contentDescription = contentDescription,
+                placeholder = painterResource(id = R.drawable.ic_default_music_cover),
+                error = painterResource(id = R.drawable.ic_default_music_cover),
                 contentScale = ContentScale.Crop,
                 modifier = modifier
             )

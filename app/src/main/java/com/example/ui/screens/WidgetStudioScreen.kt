@@ -355,6 +355,7 @@ private fun TrackListCard(
                 CoverArtworkImage(
                     customCoverUri = null,
                     coverBitmap = track.coverBitmap,
+                    coverUri = track.coverUri,
                     resId = track.coverResId,
                     contentDescription = track.title.ifBlank { stringResource(R.string.unknown_track) },
                     modifier = Modifier.fillMaxSize()

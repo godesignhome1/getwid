@@ -34,10 +34,13 @@ import com.example.model.WidgetConfig
  */
 object CarouselWidgetRenderer {
 
-    private const val CENTER_W = 280
-    private const val CENTER_H = 290
-    private const val SIDE_W = 200
-    private const val SIDE_H = 230
+    // Mathematically exact 1:1 square artwork geometry:
+    // Center: inset=12, art=240x240 (1:1), footer=76 -> 264x328 (ratio 0.8049)
+    // Side:   inset=10, art=176x176 (1:1), footer=58 -> 196x244 (ratio 0.8033)
+    const val CENTER_W = 264
+    const val CENTER_H = 328
+    const val SIDE_W = 196
+    const val SIDE_H = 244
 
     fun renderCenterCardBackdrop(
         context: Context,
@@ -160,14 +163,14 @@ object CarouselWidgetRenderer {
         }
         canvas.drawRect(cardRect, veilPaint)
 
-        // 3. Crisp rounded album cover photo in the upper area
-        val inset = w * 0.052f
-        val footerHeight = h * 0.255f
+        // 3. Crisp 1:1 square rounded album cover photo in the upper area
+        val inset = w * 0.04545f // 12px on 264px width -> exact 240x240 (1:1) artwork
+        val artSize = w - inset * 2f
         val photoRect = RectF(
             inset,
             inset,
-            w - inset,
-            h - footerHeight
+            inset + artSize,
+            inset + artSize
         )
         val photoCorner = (cornerPx - inset * 0.55f).coerceAtLeast(14f)
         val photoPath = Path().apply {
@@ -288,15 +291,16 @@ object CarouselWidgetRenderer {
         }
         canvas.drawRect(cardRect, sheenPaint)
 
-        // 2. Crisp rounded album cover photo at full opacity in the upper card area
-        val inset = w * 0.052f
-        val footerHeight = h * 0.255f
+        // 2. Crisp 1:1 square rounded album cover photo at full opacity in the upper card area
+        val inset = w * 0.05102f // 10px on 196px width -> exact 176x176 (1:1) artwork
+        val artSize = w - inset * 2f
         val photoRect = RectF(
             inset,
             inset,
-            w - inset,
-            h - footerHeight
+            inset + artSize,
+            inset + artSize
         )
+        val footerHeight = (h - photoRect.bottom).coerceAtLeast(36f)
         val photoCorner = (cornerPx - inset * 0.55f).coerceAtLeast(14f)
         val photoPath = Path().apply {
             addRoundRect(photoRect, photoCorner, photoCorner, Path.Direction.CW)
@@ -380,6 +384,12 @@ object CarouselWidgetRenderer {
             decodeUriBitmap(context, Uri.parse(uriStr), 360, 360)?.let { return it }
         }
         track.coverBitmap?.let { return it }
+        track.coverUri?.let { uriStr ->
+            val parsed = runCatching { Uri.parse(uriStr) }.getOrNull()
+            if (parsed != null && parsed.scheme in listOf("content", "file", "android.resource")) {
+                decodeUriBitmap(context, parsed, 360, 360)?.let { return it }
+            }
+        }
         val resId = track.coverResId ?: return null
         return decodeResourceSampled(context, resId, 360, 360)
     }

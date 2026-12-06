@@ -2,25 +2,43 @@ package com.example.media
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.util.LruCache
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.example.model.DEFAULT_UNKNOWN_ARTIST
 import com.example.model.DEFAULT_UNKNOWN_TITLE
 import com.example.model.TrackItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Connects to active Android system MediaSessions (Spotify, YouTube Music, Deezer, Apple Music, etc.)
- * to mirror the current track, queue neighbors (previous & next), album art, and playback controls.
+ * to mirror the current track, queue neighbors (previous & next), album art (both Bitmaps and URIs),
+ * and playback controls.
  */
 class MusicNotificationListenerService : NotificationListenerService() {
 
     private var mediaSessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var artworkFetchJob: Job? = null
+    private val uriBitmapCache = LruCache<String, Bitmap>(16)
 
     private val sessionsChangedListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -42,6 +60,7 @@ class MusicNotificationListenerService : NotificationListenerService() {
 
         override fun onSessionDestroyed() {
             activeController = null
+            artworkFetchJob?.cancel()
             MusicStateHolder.clearSystemSession()
             refreshSessions()
         }
@@ -83,11 +102,17 @@ class MusicNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        artworkFetchJob?.cancel()
         detachActiveController()
         runCatching {
             mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
         }
         MusicStateHolder.registerSystemTransport(null)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        serviceScope.cancel()
     }
 
     private fun refreshSessions() {
@@ -140,9 +165,15 @@ class MusicNotificationListenerService : NotificationListenerService() {
             ?: ""
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val duration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(1_000L)
+
+        val currentArtUri = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+
         val artBitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: currentArtUri?.let { uriBitmapCache.get(it) }
 
         val isPlaying = pbState?.state == PlaybackState.STATE_PLAYING
 
@@ -151,17 +182,21 @@ class MusicNotificationListenerService : NotificationListenerService() {
             packageManager.getApplicationLabel(ai).toString()
         }.getOrDefault(controller.packageName)
 
-        // Attempt to read real previous & next items from the MediaSession queue
+        // Read real previous & next items from the MediaSession queue (handles full queues AND "Up Next" queues)
         val queue = runCatching { controller.queue }.getOrNull().orEmpty()
         val activeQueueId = pbState?.activeQueueItemId ?: MediaSession.QueueItem.UNKNOWN_ID.toLong()
         var queuePrev: TrackItem? = null
         var queueNext: TrackItem? = null
 
         if (queue.isNotEmpty()) {
-            val currentIdx = queue.indexOfFirst { it.queueId == activeQueueId }
-                .takeIf { it >= 0 }
+            val normalizedTitle = title.trim()
+            val currentIdx = when {
+                activeQueueId != MediaSession.QueueItem.UNKNOWN_ID.toLong() ->
+                    queue.indexOfFirst { it.queueId == activeQueueId }
+                else -> -1
+            }.takeIf { it >= 0 }
                 ?: queue.indexOfFirst {
-                    it.description.title?.toString().equals(title, ignoreCase = true)
+                    it.description.title?.toString()?.trim().equals(normalizedTitle, ignoreCase = true)
                 }
 
             if (currentIdx >= 0) {
@@ -169,6 +204,15 @@ class MusicNotificationListenerService : NotificationListenerService() {
                     queuePrev = item.toTrackItem(prefix = "qprev_${controller.packageName}")
                 }
                 queue.getOrNull(currentIdx + 1)?.let { item ->
+                    queueNext = item.toTrackItem(prefix = "qnext_${controller.packageName}")
+                }
+            } else {
+                // Some players only expose upcoming items in controller.queue (without the currently playing track)
+                val upNext = queue.firstOrNull { item ->
+                    val candidate = item.description.title?.toString()?.trim().orEmpty()
+                    candidate.isNotEmpty() && !candidate.equals(normalizedTitle, ignoreCase = true)
+                } ?: queue.firstOrNull()
+                upNext?.let { item ->
                     queueNext = item.toTrackItem(prefix = "qnext_${controller.packageName}")
                 }
             }
@@ -183,23 +227,105 @@ class MusicNotificationListenerService : NotificationListenerService() {
             packageName = controller.packageName,
             appLabel = appLabel,
             albumArt = artBitmap,
+            albumArtUri = currentArtUri,
             queuePrevious = queuePrev,
             queueNext = queueNext,
             sessionActivity = controller.sessionActivity
         )
+
+        // Asynchronously resolve any remote/content URI artwork for current, previous, and next tracks
+        val pendingUris = listOfNotNull(
+            if (artBitmap == null && !currentArtUri.isNullOrBlank()) Triple("current", currentArtUri, title) else null,
+            if (queuePrev?.coverBitmap == null && !queuePrev?.coverUri.isNullOrBlank()) Triple("prev", queuePrev!!.coverUri!!, queuePrev!!.id) else null,
+            if (queueNext?.coverBitmap == null && !queueNext?.coverUri.isNullOrBlank()) Triple("next", queueNext!!.coverUri!!, queueNext!!.id) else null
+        )
+
+        if (pendingUris.isNotEmpty()) {
+            artworkFetchJob?.cancel()
+            artworkFetchJob = serviceScope.launch {
+                val resolvedCurrent = if (artBitmap == null && !currentArtUri.isNullOrBlank()) {
+                    loadBitmapForUri(currentArtUri)
+                } else {
+                    null
+                }
+                val resolvedPrev = if (queuePrev?.coverBitmap == null && !queuePrev?.coverUri.isNullOrBlank()) {
+                    loadBitmapForUri(queuePrev!!.coverUri!!)
+                } else {
+                    null
+                }
+                val resolvedNext = if (queueNext?.coverBitmap == null && !queueNext?.coverUri.isNullOrBlank()) {
+                    loadBitmapForUri(queueNext!!.coverUri!!)
+                } else {
+                    null
+                }
+                if (resolvedCurrent != null || resolvedPrev != null || resolvedNext != null) {
+                    MusicStateHolder.applyResolvedSystemArtwork(
+                        currentBitmap = resolvedCurrent,
+                        prevTrackId = queuePrev?.id,
+                        prevBitmap = resolvedPrev,
+                        nextTrackId = queueNext?.id,
+                        nextBitmap = resolvedNext
+                    )
+                }
+            }
+        }
     }
 
     private fun MediaSession.QueueItem.toTrackItem(prefix: String): TrackItem {
         val desc = description
         val qTitle = desc.title?.toString()?.takeIf { it.isNotBlank() } ?: DEFAULT_UNKNOWN_TITLE
         val qArtist = desc.subtitle?.toString()?.takeIf { it.isNotBlank() } ?: DEFAULT_UNKNOWN_ARTIST
+        val extras = desc.extras
+        val uriStr = desc.iconUri?.toString()
+            ?: extras?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: extras?.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: extras?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+        val cachedOrInlineBitmap = desc.iconBitmap ?: uriStr?.let { uriBitmapCache.get(it) }
         return TrackItem(
             id = "${prefix}_${queueId}_${qTitle.hashCode()}",
             title = qTitle,
             artist = qArtist,
-            coverBitmap = desc.iconBitmap,
+            coverUri = uriStr,
+            coverBitmap = cachedOrInlineBitmap,
             coverResId = null
         )
+    }
+
+    private suspend fun loadBitmapForUri(uriString: String): Bitmap? {
+        uriBitmapCache.get(uriString)?.let { return it }
+
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
+        val loaded: Bitmap? = when (uri.scheme?.lowercase()) {
+            "content", "file", "android.resource" -> {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    }
+                }.getOrNull()
+            }
+            "http", "https" -> {
+                runCatching {
+                    val loader = ImageLoader(applicationContext)
+                    val request = ImageRequest.Builder(applicationContext)
+                        .data(uriString)
+                        .size(360, 360)
+                        .allowHardware(false)
+                        .build()
+                    val result = loader.execute(request)
+                    if (result is SuccessResult) {
+                        (result.drawable as? BitmapDrawable)?.bitmap
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+            }
+            else -> null
+        }
+
+        if (loaded != null) {
+            uriBitmapCache.put(uriString, loaded)
+        }
+        return loaded
     }
 
     companion object {

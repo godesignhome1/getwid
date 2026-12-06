@@ -7,8 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.LruCache
 import com.example.MainActivity
-import com.example.R
 import com.example.data.WidgetPreferencesRepository
 import com.example.model.DEFAULT_UNKNOWN_ARTIST
 import com.example.model.DEFAULT_UNKNOWN_TITLE
@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Process-wide reactive bridge synchronizing:
- * - The Compose 3-card draggable carousel preview
- * - Real system MediaSessions (Spotify, YouTube Music, Deezer, etc.) with queue & track history
+ * - The Compose 3-card draggable carousel preview (with cascade track-change animations)
+ * - Real system MediaSessions (Spotify, YouTube Music, Deezer, etc.) with queue & bidirectional history
  * - Built-in & local audio playback
  * - The real Android Home Screen 3-card carousel widget (MusicWidgetProvider)
  */
@@ -50,7 +50,11 @@ object MusicStateHolder {
     private var prefsRepo: WidgetPreferencesRepository? = null
     private var audioEngine: AmbientAudioEngine? = null
     private var activeSessionActivity: PendingIntent? = null
-    private var lastSystemTrack: TrackItem? = null
+
+    // Bidirectional history + artwork cache so previous & next cards retain real artwork
+    private val backHistory = ArrayDeque<TrackItem>()
+    private val forwardHistory = ArrayDeque<TrackItem>()
+    private val artworkCache = LruCache<String, Bitmap>(24)
 
     private var systemTransportActions: SystemTransportActions? = null
 
@@ -111,6 +115,7 @@ object MusicStateHolder {
         packageName: String,
         appLabel: String,
         albumArt: Bitmap?,
+        albumArtUri: String? = null,
         queuePrevious: TrackItem? = null,
         queueNext: TrackItem? = null,
         sessionActivity: PendingIntent? = null
@@ -122,6 +127,12 @@ object MusicStateHolder {
 
         val cleanTitle = title.ifBlank { DEFAULT_UNKNOWN_TITLE }
         val cleanArtist = artist.ifBlank { DEFAULT_UNKNOWN_ARTIST }
+        val cacheKey = trackCacheKey(cleanTitle, cleanArtist)
+        if (albumArt != null) {
+            artworkCache.put(cacheKey, albumArt)
+        }
+        val resolvedCurrentBitmap = albumArt ?: artworkCache.get(cacheKey)
+
         val trackId = "sys_${packageName}_${cleanTitle.hashCode()}_${cleanArtist.hashCode()}"
         val current = TrackItem(
             id = trackId,
@@ -129,23 +140,52 @@ object MusicStateHolder {
             artist = cleanArtist,
             album = album.ifBlank { appLabel },
             durationMs = durationMs.coerceAtLeast(1_000L),
-            coverBitmap = albumArt,
+            coverUri = albumArtUri,
+            coverBitmap = resolvedCurrentBitmap,
             coverResId = null
         )
 
         val prevState = _playbackState.value
+        val trackChanged = prevState.source != MediaSource.SYSTEM_SESSION || prevState.currentTrack.id != current.id
+        var direction = prevState.transitionDirection
+
         if (prevState.source == MediaSource.SYSTEM_SESSION && prevState.currentTrack.id != current.id) {
-            lastSystemTrack = prevState.currentTrack
+            val previousCurrent = prevState.currentTrack
+            when {
+                backHistory.lastOrNull()?.id == current.id -> {
+                    // User navigated backward to the previous track -> keep old current as next track!
+                    backHistory.removeLast()
+                    forwardHistory.addLast(previousCurrent)
+                    if (forwardHistory.size > 12) forwardHistory.removeFirst()
+                    direction = -1
+                }
+                forwardHistory.lastOrNull()?.id == current.id -> {
+                    // User navigated forward into previously visited track
+                    forwardHistory.removeLast()
+                    backHistory.addLast(previousCurrent)
+                    if (backHistory.size > 12) backHistory.removeFirst()
+                    direction = +1
+                }
+                else -> {
+                    backHistory.addLast(previousCurrent)
+                    if (backHistory.size > 12) backHistory.removeFirst()
+                    forwardHistory.clear()
+                    direction = +1
+                }
+            }
         }
 
-        val resolvedPrev = queuePrevious ?: lastSystemTrack ?: TrackItem(
+        val enrichedQueuePrev = queuePrevious?.enrichWithCachedArt()
+        val enrichedQueueNext = queueNext?.enrichWithCachedArt()
+
+        val resolvedPrev = enrichedQueuePrev ?: backHistory.lastOrNull()?.enrichWithCachedArt() ?: TrackItem(
             id = "sys_prev_placeholder_$packageName",
             title = DEFAULT_UNKNOWN_TITLE,
             artist = DEFAULT_UNKNOWN_ARTIST,
             coverBitmap = null,
             coverResId = null
         )
-        val resolvedNext = queueNext ?: TrackItem(
+        val resolvedNext = enrichedQueueNext ?: forwardHistory.lastOrNull()?.enrichWithCachedArt() ?: TrackItem(
             id = "sys_next_placeholder_$packageName",
             title = DEFAULT_UNKNOWN_TITLE,
             artist = DEFAULT_UNKNOWN_ARTIST,
@@ -162,15 +202,70 @@ object MusicStateHolder {
                 source = MediaSource.SYSTEM_SESSION,
                 activePackageName = packageName,
                 activeAppLabel = appLabel,
-                isNotificationAccessGranted = true
+                isNotificationAccessGranted = true,
+                transitionSequence = if (trackChanged) state.transitionSequence + 1L else state.transitionSequence,
+                transitionDirection = direction
             )
         }
-        pushWidgetUpdate()
+
+        if (trackChanged) {
+            pushWidgetCascadeUpdate(direction)
+        } else {
+            pushWidgetUpdate()
+        }
+    }
+
+    /**
+     * Applies asynchronously downloaded artwork bitmaps (from QueueItem.iconUri or METADATA_KEY_ALBUM_ART_URI)
+     * directly onto the current, previous, and next cards and refreshes the Home Screen widget.
+     */
+    fun applyResolvedSystemArtwork(
+        currentBitmap: Bitmap?,
+        prevTrackId: String?,
+        prevBitmap: Bitmap?,
+        nextTrackId: String?,
+        nextBitmap: Bitmap?
+    ) {
+        scope.launch {
+            var updated = false
+            _playbackState.update { state ->
+                if (state.source != MediaSource.SYSTEM_SESSION) return@update state
+                var cur = state.currentTrack
+                var prev = state.previousTrack
+                var next = state.nextTrack
+
+                if (currentBitmap != null && cur.coverBitmap == null) {
+                    artworkCache.put(trackCacheKey(cur.title, cur.artist), currentBitmap)
+                    cur = cur.copy(coverBitmap = currentBitmap)
+                    updated = true
+                }
+                if (prevBitmap != null && (prevTrackId == null || prev.id == prevTrackId)) {
+                    artworkCache.put(trackCacheKey(prev.title, prev.artist), prevBitmap)
+                    prev = prev.copy(coverBitmap = prevBitmap)
+                    updated = true
+                }
+                if (nextBitmap != null && (nextTrackId == null || next.id == nextTrackId)) {
+                    artworkCache.put(trackCacheKey(next.title, next.artist), nextBitmap)
+                    next = next.copy(coverBitmap = nextBitmap)
+                    updated = true
+                }
+
+                if (updated) {
+                    state.copy(currentTrack = cur, previousTrack = prev, nextTrack = next)
+                } else {
+                    state
+                }
+            }
+            if (updated) {
+                pushWidgetUpdate()
+            }
+        }
     }
 
     fun clearSystemSession() {
         activeSessionActivity = null
-        lastSystemTrack = null
+        backHistory.clear()
+        forwardHistory.clear()
         if (_playbackState.value.source == MediaSource.SYSTEM_SESSION) {
             val list = _playbackState.value.tracks.ifEmpty { DefaultCarouselTracks }
             val centerIdx = 1.coerceAtMost(list.lastIndex)
@@ -183,7 +278,9 @@ object MusicStateHolder {
                     isPlaying = false,
                     source = if (current.localAudioUri != null) MediaSource.LOCAL_FILE else MediaSource.BUILT_IN_PREVIEW,
                     activePackageName = null,
-                    activeAppLabel = null
+                    activeAppLabel = null,
+                    transitionSequence = it.transitionSequence + 1L,
+                    transitionDirection = 1
                 )
             }
             pushWidgetUpdate()
@@ -231,7 +328,7 @@ object MusicStateHolder {
         if (list.isEmpty()) return
         val idx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
         val nextIdx = (idx + 1) % list.size
-        selectTrackAt(context, list, nextIdx, autoPlay = state.isPlaying)
+        selectTrackAt(context, list, nextIdx, autoPlay = state.isPlaying, direction = +1)
     }
 
     fun skipToPrevious(context: Context) {
@@ -245,21 +342,25 @@ object MusicStateHolder {
         if (list.isEmpty()) return
         val idx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
         val prevIdx = if (idx == 0) list.lastIndex else idx - 1
-        selectTrackAt(context, list, prevIdx, autoPlay = state.isPlaying)
+        selectTrackAt(context, list, prevIdx, autoPlay = state.isPlaying, direction = -1)
     }
 
     fun selectTrack(context: Context, track: TrackItem, autoPlay: Boolean = true) {
         ensureInitialized(context)
-        val list = _playbackState.value.tracks
-        val idx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        selectTrackAt(context, list, idx, autoPlay = autoPlay)
+        val state = _playbackState.value
+        val list = state.tracks
+        val currentIdx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
+        val targetIdx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        val dir = if (targetIdx < currentIdx) -1 else +1
+        selectTrackAt(context, list, targetIdx, autoPlay = autoPlay, direction = dir)
     }
 
     private fun selectTrackAt(
         context: Context,
         list: List<TrackItem>,
         index: Int,
-        autoPlay: Boolean
+        autoPlay: Boolean,
+        direction: Int
     ) {
         if (list.isEmpty()) return
         audioEngine?.stopAll()
@@ -272,7 +373,9 @@ object MusicStateHolder {
                 previousTrack = neighborTrack(list, index, -1),
                 nextTrack = neighborTrack(list, index, +1),
                 isPlaying = autoPlay,
-                source = src
+                source = src,
+                transitionSequence = it.transitionSequence + 1L,
+                transitionDirection = direction
             )
         }
 
@@ -285,13 +388,26 @@ object MusicStateHolder {
                 audioEngine?.playSynthPreset(track.synthPresetIndex)
             }
         }
-        pushWidgetUpdate()
+        pushWidgetCascadeUpdate(direction)
     }
 
     private fun neighborTrack(list: List<TrackItem>, index: Int, delta: Int): TrackItem {
         val size = list.size
         val target = ((index + delta) % size + size) % size
         return list[target]
+    }
+
+    private fun TrackItem.enrichWithCachedArt(): TrackItem {
+        if (coverBitmap != null) {
+            artworkCache.put(trackCacheKey(title, artist), coverBitmap)
+            return this
+        }
+        val cached = artworkCache.get(trackCacheKey(title, artist))
+        return if (cached != null) copy(coverBitmap = cached) else this
+    }
+
+    private fun trackCacheKey(title: String, artist: String): String {
+        return "${title.trim().lowercase()}|${artist.trim().lowercase()}"
     }
 
     /**
@@ -378,7 +494,7 @@ object MusicStateHolder {
 
             val newList = listOf(item) + _playbackState.value.tracks.filterNot { it.id == item.id }
             _playbackState.update { it.copy(tracks = newList) }
-            selectTrackAt(context, newList, 0, autoPlay = true)
+            selectTrackAt(context, newList, 0, autoPlay = true, direction = +1)
             item
         } catch (_: Exception) {
             null
@@ -388,5 +504,10 @@ object MusicStateHolder {
     fun pushWidgetUpdate() {
         val ctx = appContext ?: return
         MusicWidgetProvider.updateAllWidgets(ctx)
+    }
+
+    fun pushWidgetCascadeUpdate(direction: Int) {
+        val ctx = appContext ?: return
+        MusicWidgetProvider.updateAllWidgetsCascade(ctx, direction)
     }
 }

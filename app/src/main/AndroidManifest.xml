@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Needed to load remote album cover URLs exposed by music player queues (Spotify, YouTube Music, etc.) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Play-policy compliant queries to open the currently playing music app from the widget -->
     <queries>
         <intent>

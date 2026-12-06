@@ -66,4 +66,40 @@ class ExampleRobolectricTest {
         assertEquals("Música Desconhecida", titleView.text.toString())
         assertEquals("Artista Desconhecido", artistView.text.toString())
     }
+
+    @Test
+    fun `center and side bitmaps preserve exact 1to1 artwork geometry and next track history`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = com.example.model.WidgetConfig()
+        val track = com.example.model.DefaultCarouselTracks[1]
+        val centerBmp = com.example.widget.CarouselWidgetRenderer.renderCenterCardBackdrop(context, track, config)
+        val sideBmp = com.example.widget.CarouselWidgetRenderer.renderSideFlatCard(context, track, config)
+        assertEquals(com.example.widget.CarouselWidgetRenderer.CENTER_W, centerBmp.width)
+        assertEquals(com.example.widget.CarouselWidgetRenderer.CENTER_H, centerBmp.height)
+        assertEquals(com.example.widget.CarouselWidgetRenderer.SIDE_W, sideBmp.width)
+        assertEquals(com.example.widget.CarouselWidgetRenderer.SIDE_H, sideBmp.height)
+
+        // Simulate A -> B -> back to A: Song B must appear as nextTrack with its artwork preserved
+        val artA = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        val artB = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        com.example.media.MusicStateHolder.updateFromSystemSession(
+            title = "Faixa A", artist = "Artista A", album = "", durationMs = 120_000L,
+            isPlaying = true, packageName = "com.spotify.music", appLabel = "Spotify", albumArt = artA
+        )
+        com.example.media.MusicStateHolder.updateFromSystemSession(
+            title = "Faixa B", artist = "Artista B", album = "", durationMs = 120_000L,
+            isPlaying = true, packageName = "com.spotify.music", appLabel = "Spotify", albumArt = artB
+        )
+        assertEquals("Faixa A", com.example.media.MusicStateHolder.playbackState.value.previousTrack.title)
+        assertEquals(1, com.example.media.MusicStateHolder.playbackState.value.transitionDirection)
+
+        com.example.media.MusicStateHolder.updateFromSystemSession(
+            title = "Faixa A", artist = "Artista A", album = "", durationMs = 120_000L,
+            isPlaying = true, packageName = "com.spotify.music", appLabel = "Spotify", albumArt = artA
+        )
+        val backState = com.example.media.MusicStateHolder.playbackState.value
+        assertEquals("Faixa B", backState.nextTrack.title)
+        assertNotNull(backState.nextTrack.coverBitmap)
+        assertEquals(-1, backState.transitionDirection)
+    }
 }

@@ -42,6 +42,7 @@ data class TrackItem(
     val durationMs: Long = 180_000L,
     @DrawableRes val coverResId: Int? = null,
     val localAudioUri: String? = null,
+    val coverUri: String? = null,
     val coverBitmap: Bitmap? = null,
     val synthPresetIndex: Int = 0
 )
@@ -55,7 +56,9 @@ data class PlaybackUiState(
     val source: MediaSource = MediaSource.BUILT_IN_PREVIEW,
     val activePackageName: String? = null,
     val activeAppLabel: String? = null,
-    val isNotificationAccessGranted: Boolean = false
+    val isNotificationAccessGranted: Boolean = false,
+    val transitionSequence: Long = 0L,
+    val transitionDirection: Int = 1
 )
 
 val DefaultCarouselTracks: List<TrackItem> = listOf(
