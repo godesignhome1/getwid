@@ -16,6 +16,8 @@
     <string name="btn_add_widget">Fixar Widget</string>
     <string name="btn_add_widget_full">Adicionar Carrossel à Tela Inicial</string>
     <string name="carousel_drag_hint">Arraste o card horizontalmente para trocar de faixa</string>
+    <string name="unknown_track">Música Desconhecida</string>
+    <string name="unknown_artist">Artista Desconhecido</string>
 
     <!-- Accessibility / Content Descriptions -->
     <string name="cd_album_cover">Capa da música</string>

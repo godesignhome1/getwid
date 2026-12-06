@@ -9,6 +9,8 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import com.example.model.DEFAULT_UNKNOWN_ARTIST
+import com.example.model.DEFAULT_UNKNOWN_TITLE
 import com.example.model.TrackItem
 
 /**
@@ -164,10 +166,10 @@ class MusicNotificationListenerService : NotificationListenerService() {
 
             if (currentIdx >= 0) {
                 queue.getOrNull(currentIdx - 1)?.let { item ->
-                    queuePrev = item.toTrackItem(prefix = "qprev_${controller.packageName}", fallbackArtist = appLabel)
+                    queuePrev = item.toTrackItem(prefix = "qprev_${controller.packageName}")
                 }
                 queue.getOrNull(currentIdx + 1)?.let { item ->
-                    queueNext = item.toTrackItem(prefix = "qnext_${controller.packageName}", fallbackArtist = appLabel)
+                    queueNext = item.toTrackItem(prefix = "qnext_${controller.packageName}")
                 }
             }
         }
@@ -187,15 +189,16 @@ class MusicNotificationListenerService : NotificationListenerService() {
         )
     }
 
-    private fun MediaSession.QueueItem.toTrackItem(prefix: String, fallbackArtist: String): TrackItem {
+    private fun MediaSession.QueueItem.toTrackItem(prefix: String): TrackItem {
         val desc = description
-        val qTitle = desc.title?.toString()?.takeIf { it.isNotBlank() } ?: "Faixa na fila"
-        val qArtist = desc.subtitle?.toString()?.takeIf { it.isNotBlank() } ?: fallbackArtist
+        val qTitle = desc.title?.toString()?.takeIf { it.isNotBlank() } ?: DEFAULT_UNKNOWN_TITLE
+        val qArtist = desc.subtitle?.toString()?.takeIf { it.isNotBlank() } ?: DEFAULT_UNKNOWN_ARTIST
         return TrackItem(
             id = "${prefix}_${queueId}_${qTitle.hashCode()}",
             title = qTitle,
             artist = qArtist,
-            coverBitmap = desc.iconBitmap
+            coverBitmap = desc.iconBitmap,
+            coverResId = null
         )
     }
 

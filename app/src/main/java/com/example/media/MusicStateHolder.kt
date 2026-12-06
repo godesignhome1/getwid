@@ -10,6 +10,8 @@ import android.net.Uri
 import com.example.MainActivity
 import com.example.R
 import com.example.data.WidgetPreferencesRepository
+import com.example.model.DEFAULT_UNKNOWN_ARTIST
+import com.example.model.DEFAULT_UNKNOWN_TITLE
 import com.example.model.DefaultCarouselTracks
 import com.example.model.MediaSource
 import com.example.model.PlaybackUiState
@@ -118,8 +120,8 @@ object MusicStateHolder {
             audioEngine?.stopAll()
         }
 
-        val cleanTitle = title.ifBlank { "Tocando agora" }
-        val cleanArtist = artist.ifBlank { appLabel }
+        val cleanTitle = title.ifBlank { DEFAULT_UNKNOWN_TITLE }
+        val cleanArtist = artist.ifBlank { DEFAULT_UNKNOWN_ARTIST }
         val trackId = "sys_${packageName}_${cleanTitle.hashCode()}_${cleanArtist.hashCode()}"
         val current = TrackItem(
             id = trackId,
@@ -127,7 +129,8 @@ object MusicStateHolder {
             artist = cleanArtist,
             album = album.ifBlank { appLabel },
             durationMs = durationMs.coerceAtLeast(1_000L),
-            coverBitmap = albumArt
+            coverBitmap = albumArt,
+            coverResId = null
         )
 
         val prevState = _playbackState.value
@@ -137,17 +140,17 @@ object MusicStateHolder {
 
         val resolvedPrev = queuePrevious ?: lastSystemTrack ?: TrackItem(
             id = "sys_prev_placeholder_$packageName",
-            title = "Anterior",
-            artist = appLabel,
-            coverBitmap = albumArt,
-            coverResId = R.drawable.img_cover_velvet_night_1795113975295
+            title = DEFAULT_UNKNOWN_TITLE,
+            artist = DEFAULT_UNKNOWN_ARTIST,
+            coverBitmap = null,
+            coverResId = null
         )
         val resolvedNext = queueNext ?: TrackItem(
             id = "sys_next_placeholder_$packageName",
-            title = "Próxima",
-            artist = appLabel,
-            coverBitmap = albumArt,
-            coverResId = R.drawable.img_artist_marina_1795113975156
+            title = DEFAULT_UNKNOWN_TITLE,
+            artist = DEFAULT_UNKNOWN_ARTIST,
+            coverBitmap = null,
+            coverResId = null
         )
 
         _playbackState.update { state ->
@@ -346,11 +349,13 @@ object MusicStateHolder {
             val retriever = MediaMetadataRetriever()
             retriever.setDataSource(context, uri)
             val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                ?: uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
-                ?: "Áudio Importado"
+                ?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_UNKNOWN_TITLE
             val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                ?: "Artista Local"
+                ?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_UNKNOWN_ARTIST
             val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                ?.takeIf { it.isNotBlank() }
                 ?: "Biblioteca Local"
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()?.coerceAtLeast(5_000L) ?: 180_000L
@@ -366,7 +371,7 @@ object MusicStateHolder {
                 artist = artist,
                 album = album,
                 durationMs = durationMs,
-                coverResId = R.drawable.img_cover_velvet_night_1795113975295,
+                coverResId = null,
                 localAudioUri = uri.toString(),
                 coverBitmap = embeddedArt
             )

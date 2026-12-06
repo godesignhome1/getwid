@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.widget.RemoteViews
 import com.example.R
 import com.example.media.MusicStateHolder
+import com.example.model.DEFAULT_UNKNOWN_ARTIST
+import com.example.model.DEFAULT_UNKNOWN_TITLE
 
 class MusicWidgetProvider : AppWidgetProvider() {
 
@@ -115,8 +117,14 @@ class MusicWidgetProvider : AppWidgetProvider() {
             views.setImageViewBitmap(R.id.widget_current_backdrop, centerBitmap)
 
             // Left-aligned Title (larger) & Artist (smaller)
-            views.setTextViewText(R.id.widget_current_title, state.currentTrack.title)
-            views.setTextViewText(R.id.widget_current_artist, state.currentTrack.artist)
+            views.setTextViewText(
+                R.id.widget_current_title,
+                state.currentTrack.title.ifBlank { DEFAULT_UNKNOWN_TITLE }
+            )
+            views.setTextViewText(
+                R.id.widget_current_artist,
+                state.currentTrack.artist.ifBlank { DEFAULT_UNKNOWN_ARTIST }
+            )
 
             // Right-aligned Play / Pause button
             views.setImageViewResource(

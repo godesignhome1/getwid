@@ -355,15 +355,15 @@ private fun TrackListCard(
                 CoverArtworkImage(
                     customCoverUri = null,
                     coverBitmap = track.coverBitmap,
-                    resId = track.coverResId ?: R.drawable.img_cover_amber_soul_1795113974665,
-                    contentDescription = track.title,
+                    resId = track.coverResId,
+                    contentDescription = track.title.ifBlank { stringResource(R.string.unknown_track) },
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = track.title,
+                    text = track.title.ifBlank { stringResource(R.string.unknown_track) },
                     style = MaterialTheme.typography.titleMedium,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -371,7 +371,7 @@ private fun TrackListCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = track.artist,
+                    text = track.artist.ifBlank { stringResource(R.string.unknown_artist) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

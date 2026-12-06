@@ -17,7 +17,10 @@ import android.net.Uri
 import android.os.Build
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.model.DEFAULT_UNKNOWN_ARTIST
+import com.example.model.DEFAULT_UNKNOWN_TITLE
 import com.example.model.FrostedTone
 import com.example.model.TrackItem
 import com.example.model.WidgetConfig
@@ -43,6 +46,7 @@ object CarouselWidgetRenderer {
     ): Bitmap {
         val cover = loadTrackCover(context, track, config.customCoverUri)
         return drawCoverBlurredCenterCard(
+            context = context,
             width = CENTER_W,
             height = CENTER_H,
             cover = cover,
@@ -58,6 +62,7 @@ object CarouselWidgetRenderer {
         val cover = loadTrackCover(context, track, null)
         val wallpaperPalette = extractWallpaperPalette(context)
         val opaqueCard = drawWallpaperFrostedCard(
+            context = context,
             width = SIDE_W,
             height = SIDE_H,
             cover = cover,
@@ -106,6 +111,7 @@ object CarouselWidgetRenderer {
      * and layers a bright light frosted glass veil underneath the crisp upper album photo.
      */
     private fun drawCoverBlurredCenterCard(
+        context: Context,
         width: Int,
         height: Int,
         cover: Bitmap?,
@@ -173,7 +179,7 @@ object CarouselWidgetRenderer {
         if (cover != null) {
             drawCenterCrop(canvas, cover, photoRect, bitmapPaint)
         } else {
-            canvas.drawColor(Color.parseColor("#2B2624"))
+            drawDefaultMusicCover(context, canvas, photoRect)
         }
         canvas.restore()
 
@@ -195,6 +201,7 @@ object CarouselWidgetRenderer {
     }
 
     private fun drawWallpaperFrostedCard(
+        context: Context,
         width: Int,
         height: Int,
         cover: Bitmap?,
@@ -300,7 +307,7 @@ object CarouselWidgetRenderer {
         if (cover != null) {
             drawCenterCrop(canvas, cover, photoRect, bitmapPaint)
         } else {
-            canvas.drawColor(Color.parseColor("#2B2624"))
+            drawDefaultMusicCover(context, canvas, photoRect)
         }
         canvas.restore()
 
@@ -318,14 +325,17 @@ object CarouselWidgetRenderer {
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             }
 
+            val resolvedTitle = track.title.ifBlank { DEFAULT_UNKNOWN_TITLE }
+            val resolvedArtist = track.artist.ifBlank { DEFAULT_UNKNOWN_ARTIST }
+
             val ellipsizedTitle = TextUtils.ellipsize(
-                track.title,
+                resolvedTitle,
                 titlePaint,
                 textMaxWidth,
                 TextUtils.TruncateAt.END
             ).toString()
             val ellipsizedArtist = TextUtils.ellipsize(
-                track.artist,
+                resolvedArtist,
                 artistPaint,
                 textMaxWidth,
                 TextUtils.TruncateAt.END
@@ -370,8 +380,20 @@ object CarouselWidgetRenderer {
             decodeUriBitmap(context, Uri.parse(uriStr), 360, 360)?.let { return it }
         }
         track.coverBitmap?.let { return it }
-        val resId = track.coverResId ?: R.drawable.img_cover_amber_soul_1795113974665
+        val resId = track.coverResId ?: return null
         return decodeResourceSampled(context, resId, 360, 360)
+    }
+
+    private fun drawDefaultMusicCover(context: Context, canvas: Canvas, dst: RectF) {
+        canvas.drawColor(Color.BLACK)
+        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_default_music_cover) ?: return
+        val side = minOf(dst.width(), dst.height())
+        val left = (dst.centerX() - side / 2f).toInt()
+        val top = (dst.centerY() - side / 2f).toInt()
+        val right = (dst.centerX() + side / 2f).toInt()
+        val bottom = (dst.centerY() + side / 2f).toInt()
+        drawable.setBounds(left, top, right, bottom)
+        drawable.draw(canvas)
     }
 
     private fun drawCenterCrop(canvas: Canvas, src: Bitmap, dst: RectF, paint: Paint) {

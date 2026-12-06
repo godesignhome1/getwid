@@ -535,7 +535,7 @@ private fun FrostedCarouselCard(
                 CoverArtworkImage(
                     customCoverUri = customCoverUri,
                     coverBitmap = track.coverBitmap,
-                    resId = track.coverResId ?: R.drawable.img_cover_amber_soul_1795113974665,
+                    resId = track.coverResId,
                     contentDescription = stringResource(R.string.cd_album_cover),
                     modifier = Modifier.fillMaxSize()
                 )
@@ -555,7 +555,7 @@ private fun FrostedCarouselCard(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = track.title,
+                        text = track.title.ifBlank { stringResource(R.string.unknown_track) },
                         color = titleColor,
                         fontFamily = PlusJakartaSansFamily,
                         fontWeight = FontWeight.Bold,
@@ -567,7 +567,7 @@ private fun FrostedCarouselCard(
                     )
                     Spacer(Modifier.height(1.dp))
                     Text(
-                        text = track.artist,
+                        text = track.artist.ifBlank { stringResource(R.string.unknown_artist) },
                         color = artistColor,
                         fontFamily = PlusJakartaSansFamily,
                         fontWeight = FontWeight.Medium,
@@ -612,7 +612,7 @@ private fun FrostedCarouselCard(
 fun CoverArtworkImage(
     customCoverUri: String?,
     coverBitmap: android.graphics.Bitmap?,
-    resId: Int,
+    resId: Int?,
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
@@ -633,13 +633,26 @@ fun CoverArtworkImage(
                 modifier = modifier
             )
         }
-        else -> {
+        resId != null -> {
             Image(
                 painter = painterResource(id = resId),
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = modifier
             )
+        }
+        else -> {
+            Box(
+                modifier = modifier.background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_default_music_cover),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 }

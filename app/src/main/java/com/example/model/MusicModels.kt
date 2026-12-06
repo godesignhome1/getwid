@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import com.example.R
 
+const val DEFAULT_UNKNOWN_TITLE = "Música Desconhecida"
+const val DEFAULT_UNKNOWN_ARTIST = "Artista Desconhecido"
+
 enum class FrostedTone(val label: String) {
     FROSTED_TRANSLUCENT("Vidro Claro"),
     PEARL_LIGHT("Pérola Fosco")

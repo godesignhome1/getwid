@@ -19,7 +19,7 @@
         android:layout_marginBottom="10dp"
         android:contentDescription="@string/cd_previous_track"
         android:scaleType="fitCenter"
-        android:src="@drawable/img_cover_velvet_night_1795113975295" />
+        android:src="@drawable/ic_default_music_cover" />
 
     <!-- Right Card: Next Track (Flat 50% Opacity Wallpaper-Blended Glass, Tap = Next) -->
     <ImageView
@@ -32,7 +32,7 @@
         android:layout_marginBottom="10dp"
         android:contentDescription="@string/cd_next_track"
         android:scaleType="fitCenter"
-        android:src="@drawable/img_artist_marina_1795113975156" />
+        android:src="@drawable/ic_default_music_cover" />
 
     <!-- Center Card: Current Track (Front Elevated Translucent Wallpaper-Blended Blur Card) -->
     <RelativeLayout
@@ -48,7 +48,7 @@
             android:layout_height="match_parent"
             android:contentDescription="@string/cd_album_cover"
             android:scaleType="fitXY"
-            android:src="@drawable/img_cover_amber_soul_1795113974665" />
+            android:src="@drawable/ic_default_music_cover" />
 
         <!-- Footer: Left-Aligned Track Title (Larger) + Artist (Smaller) & Right Play/Pause Button -->
         <RelativeLayout
@@ -89,7 +89,7 @@
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Horizonte Âmbar"
+                    android:text="@string/unknown_track"
                     android:textColor="#181615"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
@@ -102,7 +102,7 @@
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Lucas Ribeiro"
+                    android:text="@string/unknown_artist"
                     android:textColor="#4E4742"
                     android:textSize="10.5sp" />
             </LinearLayout>
