@@ -207,23 +207,25 @@ fun WidgetStudioScreen(
             }
         }
 
-        // Queue / Test Tracks List
-        item {
-            Text(
-                text = stringResource(R.string.section_tracks),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        // Imported Local Audio Tracks (only shown when user imports real audio files)
+        if (state.tracks.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.section_tracks),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-        items(state.tracks, key = { it.id }) { track ->
-            val isSelected = state.currentTrack.id == track.id
-            TrackListCard(
-                track = track,
-                isSelected = isSelected,
-                isPlaying = isSelected && state.isPlaying,
-                onClick = { onSelectTrack(track) }
-            )
+            items(state.tracks, key = { it.id }) { track ->
+                val isSelected = state.currentTrack.id == track.id
+                TrackListCard(
+                    track = track,
+                    isSelected = isSelected,
+                    isPlaying = isSelected && state.isPlaying,
+                    onClick = { onSelectTrack(track) }
+                )
+            }
         }
 
         item { Spacer(Modifier.height(12.dp)) }
@@ -238,7 +240,7 @@ private fun SourceBadgePill(state: PlaybackUiState) {
     val text = when (state.source) {
         MediaSource.SYSTEM_SESSION -> state.activeAppLabel ?: stringResource(R.string.source_system)
         MediaSource.LOCAL_FILE -> stringResource(R.string.source_local)
-        MediaSource.BUILT_IN_PREVIEW -> stringResource(R.string.source_preview)
+        MediaSource.IDLE -> stringResource(R.string.source_idle)
     }
 
     Surface(

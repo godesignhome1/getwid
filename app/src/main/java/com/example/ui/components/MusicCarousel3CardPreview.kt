@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -36,8 +37,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +68,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.BackdropPreset
 import com.example.model.FrostedTone
+import com.example.model.MediaSource
 import com.example.model.PlaybackUiState
 import com.example.model.TrackItem
 import com.example.model.WidgetConfig
@@ -79,7 +84,7 @@ import kotlin.math.abs
  * - Exact 1:1 square album artwork on all 3 cards
  * - Center card uses light frosted cover-blurred background
  * - Side cards sit flat/upright at 50% opacity with wallpaper-blending frosted glass
- * - Smooth staggered cascade animation across all 3 cards whenever the track changes
+ * - Smooth carousel frame-swap rotation animation when tapping Next/Previous or dragging horizontally
  */
 @Composable
 fun AmbientCarouselStage(
@@ -181,7 +186,7 @@ fun AmbientCarouselStage(
                     }
                 }
             }
-            .padding(horizontal = 0.dp, vertical = 18.dp),
+            .padding(horizontal = 10.dp, vertical = 20.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -220,10 +225,12 @@ fun AmbientCarouselStage(
 }
 
 /**
- * Interactive 3-Card Horizontal Carousel with staggered cascade animation on track change:
- * - All album covers maintain a strict 1:1 square aspect ratio.
- * - Left & Right cards stay flat/upright at 50% opacity with wallpaper-blended frosted blur.
- * - Center card uses light frosted cover-blurred background with Play/Pause on the right.
+ * Interactive 3-Card Horizontal Carousel with true frame-swap carousel rotation animation:
+ * - Clicking Right (Next) smoothly rotates the Right card into Center (scaling up & brightening)
+ *   while gliding the Center card into the Left slot (scaling down to 50% opacity), then revealing
+ *   the newly arriving outer card seamlessly.
+ * - Clicking Left (Previous) performs the exact smooth reverse carousel rotation.
+ * - All album covers maintain a strict 1:1 square aspect ratio with tight, gap-free overlap.
  */
 @Composable
 fun MusicCarousel3CardWidget(
@@ -236,60 +243,104 @@ fun MusicCarousel3CardWidget(
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
-    val dragProgress = remember { Animatable(0f) } // -1f = dragging left (next), +1f = dragging right (prev)
+    val dragProgress = remember { Animatable(0f) } // -1f = rotating left (next), +1f = rotating right (prev)
+    val incomingSideReveal = remember { Animatable(1f) } // 0f -> 1f smooth fade/slide for newly arriving outer card
+    var incomingSideDirection by remember { mutableStateOf(0) } // +1 = right card entering, -1 = left card entering
+    var isAnimatingSwap by remember { mutableStateOf(false) }
+    var lastHandledSequence by remember { mutableStateOf(state.transitionSequence) }
 
-    // Independent staggered cascade wave Animatables (1f = entering offset, 0f = settled)
-    val prevCascade = remember { Animatable(0f) }
-    val centerCascade = remember { Animatable(0f) }
-    val nextCascade = remember { Animatable(0f) }
-
-    // Trigger unmistakable staggered cascade waterfall whenever a track changes (drag, tap, list, or external player)
-    LaunchedEffect(state.transitionSequence, state.currentTrack.id) {
-        if (state.transitionSequence <= 0L) return@LaunchedEffect
-        val springSpec = spring<Float>(
-            dampingRatio = 0.72f,
-            stiffness = 260f
-        )
-        prevCascade.snapTo(1f)
-        centerCascade.snapTo(1f)
-        nextCascade.snapTo(1f)
-
-        if (state.transitionDirection >= 0) {
-            // Forward cascade: Right -> Center -> Left
-            launch { nextCascade.animateTo(0f, springSpec) }
+    // Smooth carousel animation for external track changes (e.g., from Track List or external player controls)
+    LaunchedEffect(state.transitionSequence) {
+        if (state.transitionSequence <= 0L || state.transitionSequence == lastHandledSequence) {
+            return@LaunchedEffect
+        }
+        lastHandledSequence = state.transitionSequence
+        if (!isAnimatingSwap) {
+            // Animate cards smoothly gliding into their new carousel slots in the track-change direction
+            val startOffset = if (state.transitionDirection >= 0) 0.85f else -0.85f
+            incomingSideDirection = if (state.transitionDirection >= 0) +1 else -1
+            incomingSideReveal.snapTo(0f)
+            dragProgress.snapTo(startOffset)
             launch {
-                delay(80L)
-                centerCascade.animateTo(0f, springSpec)
+                dragProgress.animateTo(
+                    0f,
+                    tween(durationMillis = 270, easing = FastOutSlowInEasing)
+                )
             }
             launch {
-                delay(160L)
-                prevCascade.animateTo(0f, springSpec)
-            }
-        } else {
-            // Backward cascade: Left -> Center -> Right
-            launch { prevCascade.animateTo(0f, springSpec) }
-            launch {
-                delay(80L)
-                centerCascade.animateTo(0f, springSpec)
-            }
-            launch {
-                delay(160L)
-                nextCascade.animateTo(0f, springSpec)
+                incomingSideReveal.animateTo(
+                    1f,
+                    tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                )
             }
         }
     }
 
-    fun triggerNext() {
+    fun animateToNext() {
+        if (isAnimatingSwap) return
         scope.launch {
+            isAnimatingSwap = true
+            val seqBefore = state.transitionSequence
+            val isExternal = state.source != MediaSource.LOCAL_FILE
+            if (isExternal) {
+                onNext()
+            }
+            // Rotate entire carousel smoothly to the left (-1f): Right card glides into Center!
+            dragProgress.animateTo(
+                targetValue = -1f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+            )
+            if (!isExternal) {
+                onNext()
+                lastHandledSequence = seqBefore + 1L
+            } else {
+                if (state.transitionSequence == seqBefore) {
+                    delay(120L)
+                }
+                lastHandledSequence = state.transitionSequence
+            }
+            incomingSideDirection = +1
+            incomingSideReveal.snapTo(0f)
             dragProgress.snapTo(0f)
-            onNext()
+            isAnimatingSwap = false
+            incomingSideReveal.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+            )
         }
     }
 
-    fun triggerPrevious() {
+    fun animateToPrevious() {
+        if (isAnimatingSwap) return
         scope.launch {
+            isAnimatingSwap = true
+            val seqBefore = state.transitionSequence
+            val isExternal = state.source != MediaSource.LOCAL_FILE
+            if (isExternal) {
+                onPrevious()
+            }
+            // Rotate entire carousel smoothly to the right (+1f): Left card glides into Center!
+            dragProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+            )
+            if (!isExternal) {
+                onPrevious()
+                lastHandledSequence = seqBefore + 1L
+            } else {
+                if (state.transitionSequence == seqBefore) {
+                    delay(120L)
+                }
+                lastHandledSequence = state.transitionSequence
+            }
+            incomingSideDirection = -1
+            incomingSideReveal.snapTo(0f)
             dragProgress.snapTo(0f)
-            onPrevious()
+            isAnimatingSwap = false
+            incomingSideReveal.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+            )
         }
     }
 
@@ -298,9 +349,10 @@ fun MusicCarousel3CardWidget(
             .fillMaxWidth()
             .testTag("music_carousel_3card_preview")
             .pointerInput(state.currentTrack.id) {
-                val dragSpanPx = (size.width * 0.40f).coerceAtLeast(140f)
+                val dragSpanPx = (size.width * 0.44f).coerceAtLeast(160f)
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, dragAmount ->
+                        if (isAnimatingSwap) return@detectHorizontalDragGestures
                         change.consume()
                         val delta = dragAmount / dragSpanPx
                         scope.launch {
@@ -308,10 +360,11 @@ fun MusicCarousel3CardWidget(
                         }
                     },
                     onDragEnd = {
+                        if (isAnimatingSwap) return@detectHorizontalDragGestures
                         val p = dragProgress.value
                         when {
-                            p <= -0.22f -> triggerNext()
-                            p >= 0.22f -> triggerPrevious()
+                            p <= -0.22f -> animateToNext()
+                            p >= 0.22f -> animateToPrevious()
                             else -> scope.launch {
                                 dragProgress.animateTo(
                                     0f,
@@ -324,8 +377,10 @@ fun MusicCarousel3CardWidget(
                         }
                     },
                     onDragCancel = {
-                        scope.launch {
-                            dragProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        if (!isAnimatingSwap) {
+                            scope.launch {
+                                dragProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                            }
                         }
                     }
                 )
@@ -334,20 +389,14 @@ fun MusicCarousel3CardWidget(
     ) {
         val density = LocalDensity.current
         val availableWidthDp = maxWidth
-        val cardWidth = (availableWidthDp * 0.46f).coerceIn(156.dp, 210.dp)
-        // Exact card height computed from 1:1 square artwork (cardWidth - 16.dp horizontal padding) + footer
+        val cardWidth = (availableWidthDp * 0.50f).coerceIn(156.dp, 196.dp)
         val artSquareSize = cardWidth - 16.dp
         val cardHeight = artSquareSize + 62.dp
-        val stageHeight = cardHeight + 30.dp
+        val stageHeight = cardHeight + 24.dp
 
-        // Span 100% of available horizontal width edge-to-edge (left card flush start, right card flush end)
-        // while keeping tight overlap behind the center card.
-        val sideVisualWidthDp = cardWidth * 0.84f
-        val edgeToEdgeOffsetDp = ((availableWidthDp - sideVisualWidthDp) / 2f).coerceAtLeast(cardWidth * 0.42f)
-        val sideOffsetPx = with(density) { edgeToEdgeOffsetDp.toPx() }
-        val cascadeDropPx = with(density) { 30.dp.toPx() }
-        val dirSign = if (state.transitionDirection >= 0) 1f else -1f
+        val sideOffsetPx = with(density) { (cardWidth * 0.54f).toPx() }
         val p = dragProgress.value // -1..+1
+        val reveal = incomingSideReveal.value
 
         Box(
             modifier = Modifier
@@ -356,31 +405,31 @@ fun MusicCarousel3CardWidget(
             contentAlignment = Alignment.Center
         ) {
             // --- LEFT CARD (Previous Track: flat upright, 50% opacity at rest, exact 1:1 art) ---
-            val prevProgress = (-1f + p).coerceIn(-1.5f, 0.5f)
-            val prevFocus = (1f - abs(prevProgress)).coerceIn(0f, 1f)
-            val prevW = prevCascade.value
-            val prevScale = lerp(0.84f, 1f, prevFocus) * lerp(1f, 0.80f, prevW)
-            val prevTx = prevProgress * sideOffsetPx + dirSign * prevW * sideOffsetPx * 0.78f
-            val prevTy = prevW * cascadeDropPx
-            val prevAlpha = (lerp(0.50f, 1f, prevFocus) * lerp(1f, 0.15f, prevW)).coerceIn(0f, 1f)
-            val prevZ = if (p > 0.35f) 3f else 1f
+            val prevSlot = -1f + p // -2..0
+            val prevFocus = (1f - abs(prevSlot)).coerceIn(0f, 1f)
+            val prevExitFade = (1f - ((-1f - prevSlot).coerceAtLeast(0f) * 1.4f)).coerceIn(0f, 1f)
+            val prevRevealFactor = if (incomingSideDirection < 0) reveal else 1f
+            val prevEnterOffset = if (incomingSideDirection < 0) -(1f - reveal) * sideOffsetPx * 0.35f else 0f
+            val prevScale = lerp(0.82f, 1f, prevFocus) * lerp(0.86f, 1f, prevRevealFactor)
+            val prevTx = prevSlot * sideOffsetPx + prevEnterOffset
+            val prevAlpha = (lerp(0.50f, 1f, prevFocus) * prevExitFade * prevRevealFactor).coerceIn(0f, 1f)
+            val prevZ = if (p > 0.42f) 4.5f else 1f
 
             FrostedCarouselCard(
                 track = state.previousTrack,
                 customCoverUri = null,
                 config = config,
-                useCoverBlurBackground = false,
-                showPlayButton = false,
-                isPlaying = false,
-                onPlayPause = {},
-                onCardClick = { triggerPrevious() },
+                useCoverBlurBackground = prevFocus > 0.55f,
+                showPlayButton = prevFocus > 0.65f,
+                isPlaying = state.isPlaying,
+                onPlayPause = onPlayPause,
+                onCardClick = { animateToPrevious() },
                 modifier = Modifier
                     .width(cardWidth)
                     .height(cardHeight)
                     .zIndex(prevZ)
                     .graphicsLayer {
                         translationX = prevTx
-                        translationY = prevTy
                         scaleX = prevScale
                         scaleY = prevScale
                         alpha = prevAlpha
@@ -389,31 +438,31 @@ fun MusicCarousel3CardWidget(
             )
 
             // --- RIGHT CARD (Next Track: flat upright, 50% opacity at rest, exact 1:1 art) ---
-            val nextProgress = (1f + p).coerceIn(-0.5f, 1.5f)
-            val nextFocus = (1f - abs(nextProgress)).coerceIn(0f, 1f)
-            val nextW = nextCascade.value
-            val nextScale = lerp(0.84f, 1f, nextFocus) * lerp(1f, 0.80f, nextW)
-            val nextTx = nextProgress * sideOffsetPx + dirSign * nextW * sideOffsetPx * 0.78f
-            val nextTy = nextW * cascadeDropPx
-            val nextAlpha = (lerp(0.50f, 1f, nextFocus) * lerp(1f, 0.15f, nextW)).coerceIn(0f, 1f)
-            val nextZ = if (p < -0.35f) 3f else 1f
+            val nextSlot = 1f + p // 0..2
+            val nextFocus = (1f - abs(nextSlot)).coerceIn(0f, 1f)
+            val nextExitFade = (1f - ((nextSlot - 1f).coerceAtLeast(0f) * 1.4f)).coerceIn(0f, 1f)
+            val nextRevealFactor = if (incomingSideDirection > 0) reveal else 1f
+            val nextEnterOffset = if (incomingSideDirection > 0) (1f - reveal) * sideOffsetPx * 0.35f else 0f
+            val nextScale = lerp(0.82f, 1f, nextFocus) * lerp(0.86f, 1f, nextRevealFactor)
+            val nextTx = nextSlot * sideOffsetPx + nextEnterOffset
+            val nextAlpha = (lerp(0.50f, 1f, nextFocus) * nextExitFade * nextRevealFactor).coerceIn(0f, 1f)
+            val nextZ = if (p < -0.42f) 4.5f else 1f
 
             FrostedCarouselCard(
                 track = state.nextTrack,
                 customCoverUri = null,
                 config = config,
-                useCoverBlurBackground = false,
-                showPlayButton = false,
-                isPlaying = false,
-                onPlayPause = {},
-                onCardClick = { triggerNext() },
+                useCoverBlurBackground = nextFocus > 0.55f,
+                showPlayButton = nextFocus > 0.65f,
+                isPlaying = state.isPlaying,
+                onPlayPause = onPlayPause,
+                onCardClick = { animateToNext() },
                 modifier = Modifier
                     .width(cardWidth)
                     .height(cardHeight)
                     .zIndex(nextZ)
                     .graphicsLayer {
                         translationX = nextTx
-                        translationY = nextTy
                         scaleX = nextScale
                         scaleY = nextScale
                         alpha = nextAlpha
@@ -423,19 +472,17 @@ fun MusicCarousel3CardWidget(
 
             // --- CENTER CARD (Currently Playing Track: front, cover-blurred light frosted backdrop, exact 1:1 art) ---
             val centerFocus = (1f - abs(p)).coerceIn(0f, 1f)
-            val centerW = centerCascade.value
-            val centerScale = lerp(0.84f, 1f, centerFocus) * lerp(1f, 0.82f, centerW)
-            val centerTx = p * sideOffsetPx + dirSign * centerW * sideOffsetPx * 0.72f
-            val centerTy = centerW * (cascadeDropPx * 0.88f)
-            val centerAlpha = (lerp(0.50f, 1f, centerFocus) * lerp(1f, 0.20f, centerW)).coerceIn(0f, 1f)
-            val centerZ = if (abs(p) > 0.35f) 1.5f else 4f
+            val centerScale = lerp(0.82f, 1f, centerFocus)
+            val centerTx = p * sideOffsetPx
+            val centerAlpha = lerp(0.50f, 1f, centerFocus).coerceIn(0f, 1f)
+            val centerZ = if (abs(p) > 0.42f) 2f else 4f
 
             FrostedCarouselCard(
                 track = state.currentTrack,
                 customCoverUri = config.customCoverUri,
                 config = config,
                 useCoverBlurBackground = true,
-                showPlayButton = true,
+                showPlayButton = centerFocus > 0.45f,
                 isPlaying = state.isPlaying,
                 onPlayPause = onPlayPause,
                 onCardClick = onOpenActivePlayer,
@@ -445,7 +492,6 @@ fun MusicCarousel3CardWidget(
                     .zIndex(centerZ)
                     .graphicsLayer {
                         translationX = centerTx
-                        translationY = centerTy
                         scaleX = centerScale
                         scaleY = centerScale
                         alpha = centerAlpha
@@ -474,7 +520,6 @@ private fun FrostedCarouselCard(
     val cardShape = RoundedCornerShape(outerRadius)
     val artShape = RoundedCornerShape(innerRadius)
 
-    // Center card uses cover-blurred frosted backdrop; side cards blend with wallpaper
     val blurredCoverBitmap = remember(
         useCoverBlurBackground,
         track.id,
@@ -571,7 +616,6 @@ private fun FrostedCarouselCard(
                 onClick = onCardClick
             )
     ) {
-        // Center card blur configuration: blurred album art + light frosted veil
         if (useCoverBlurBackground) {
             if (blurredCoverBitmap != null) {
                 Image(
@@ -588,7 +632,6 @@ private fun FrostedCarouselCard(
             )
         }
 
-        // Card Content: Strict 1:1 Square Album Photo on top + Left-aligned Title/Artist & Right Play Button below
         Column(
             modifier = Modifier
                 .fillMaxSize()

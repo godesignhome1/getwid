@@ -2,480 +2,104 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_carousel_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:clipChildren="false"
-    android:clipToPadding="false">
+    android:layout_height="match_parent">
 
-    <!--
-        Full-width edge-to-edge 3-card carousel (0dp horizontal padding):
-        - Back Layer: Left card pinned flush to the left edge (0%) & Right card pinned flush to the right edge (100%)
-        - Front Layer: Center card fills full vertical height with exact 1:1 square artwork (adjustViewBounds),
-          overlapping both side cards cleanly with zero side leftovers on Samsung Galaxy S25 Ultra and all screens.
-        - Dual forward & reverse ViewFlippers provide native staggered cascade animations in BOTH directions.
-    -->
-
-    <!-- BACK LAYER: Left (Previous) & Right (Next) Side Cards flush to horizontal edges -->
-    <LinearLayout
-        android:id="@+id/widget_side_cards_row"
+    <!-- Unified 3-card overlapping carousel canvas (exact 1:1 square artwork, locked overlap, smooth animated frames) -->
+    <ImageView
+        android:id="@+id/widget_carousel_canvas"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:contentDescription="@string/cd_album_cover"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_default_music_cover" />
 
-        <!-- LEFT SLOT (Previous Track: flush start, 50% opacity, 1:1 art) -->
-        <FrameLayout
-            android:id="@+id/widget_slot_prev"
+    <!-- 3-column proportional touch targets aligned cleanly over Left, Center, and Right cards -->
+    <LinearLayout
+        android:id="@+id/widget_touch_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <!-- Left Card Touch Zone: Tap = Previous Track -->
+        <ImageView
+            android:id="@+id/widget_card_prev"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="46"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
+            android:layout_weight="29"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/cd_previous_track"
+            android:src="@android:color/transparent" />
 
-            <!-- Forward Cascade (Right -> Center -> Left, step 3 = 140ms) -->
-            <ViewFlipper
-                android:id="@+id/flipper_prev_fwd"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="start|center_vertical"
-                android:inAnimation="@anim/cascade_in_step3"
-                android:outAnimation="@anim/cascade_out_step3">
-
-                <ImageView
-                    android:id="@+id/widget_prev_fwd_a"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_previous_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-
-                <ImageView
-                    android:id="@+id/widget_prev_fwd_b"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_previous_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-            </ViewFlipper>
-
-            <!-- Reverse Cascade (Left -> Center -> Right, step 1 = 0ms) -->
-            <ViewFlipper
-                android:id="@+id/flipper_prev_rev"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="start|center_vertical"
-                android:inAnimation="@anim/cascade_rev_in_step1"
-                android:outAnimation="@anim/cascade_rev_out_step1"
-                android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/widget_prev_rev_a"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_previous_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-
-                <ImageView
-                    android:id="@+id/widget_prev_rev_b"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_previous_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-            </ViewFlipper>
-        </FrameLayout>
-
-        <!-- Center breathing lane behind front card -->
-        <FrameLayout
+        <!-- Center Card Touch Zone: Main = Open Active Player, Bottom-End = Play/Pause -->
+        <RelativeLayout
+            android:id="@+id/widget_card_current"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="8" />
+            android:layout_weight="42">
 
-        <!-- RIGHT SLOT (Next Track: flush end, 50% opacity, 1:1 art) -->
-        <FrameLayout
-            android:id="@+id/widget_slot_next"
+            <ImageView
+                android:id="@+id/widget_current_backdrop"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/cd_album_cover"
+                android:src="@android:color/transparent" />
+
+            <RelativeLayout
+                android:id="@+id/widget_current_footer"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_alignParentBottom="true">
+
+                <ImageView
+                    android:id="@+id/widget_btn_play_pause"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_alignParentEnd="true"
+                    android:layout_alignParentBottom="true"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/cd_play_track"
+                    android:src="@android:color/transparent" />
+
+                <LinearLayout
+                    android:id="@+id/widget_current_text_area"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_alignParentStart="true"
+                    android:layout_toStartOf="@id/widget_btn_play_pause"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/widget_current_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:text="@string/unknown_track"
+                        android:textColor="#00000000"
+                        android:textSize="1sp" />
+
+                    <TextView
+                        android:id="@+id/widget_current_artist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:text="@string/unknown_artist"
+                        android:textColor="#00000000"
+                        android:textSize="1sp" />
+                </LinearLayout>
+            </RelativeLayout>
+        </RelativeLayout>
+
+        <!-- Right Card Touch Zone: Tap = Next Track -->
+        <ImageView
+            android:id="@+id/widget_card_next"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="46"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
-
-            <!-- Forward Cascade (Right -> Center -> Left, step 1 = 0ms) -->
-            <ViewFlipper
-                android:id="@+id/flipper_next_fwd"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="end|center_vertical"
-                android:inAnimation="@anim/cascade_in_step1"
-                android:outAnimation="@anim/cascade_out_step1">
-
-                <ImageView
-                    android:id="@+id/widget_next_fwd_a"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_next_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-
-                <ImageView
-                    android:id="@+id/widget_next_fwd_b"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_next_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-            </ViewFlipper>
-
-            <!-- Reverse Cascade (Left -> Center -> Right, step 3 = 140ms) -->
-            <ViewFlipper
-                android:id="@+id/flipper_next_rev"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="end|center_vertical"
-                android:inAnimation="@anim/cascade_rev_in_step3"
-                android:outAnimation="@anim/cascade_rev_out_step3"
-                android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/widget_next_rev_a"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_next_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-
-                <ImageView
-                    android:id="@+id/widget_next_rev_b"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/cd_next_track"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_default_music_cover" />
-            </ViewFlipper>
-        </FrameLayout>
+            android:layout_weight="29"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/cd_next_track"
+            android:src="@android:color/transparent" />
     </LinearLayout>
-
-    <!-- FRONT LAYER: Center Card (Current Track, full height, exact 1:1 art, overlapping both side cards) -->
-    <!-- Forward Cascade (step 2 = 70ms, slides Right-to-Left) -->
-    <ViewFlipper
-        android:id="@+id/flipper_current_fwd"
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:layout_gravity="center"
-        android:inAnimation="@anim/cascade_in_step2"
-        android:outAnimation="@anim/cascade_out_step2">
-
-        <!-- Forward Slot A -->
-        <RelativeLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent">
-
-            <ImageView
-                android:id="@+id/widget_cur_fwd_bg_a"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/cd_album_cover"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_default_music_cover" />
-
-            <RelativeLayout
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_alignStart="@id/widget_cur_fwd_bg_a"
-                android:layout_alignEnd="@id/widget_cur_fwd_bg_a"
-                android:layout_alignBottom="@id/widget_cur_fwd_bg_a"
-                android:paddingStart="10dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:id="@+id/widget_cur_fwd_play_a"
-                    android:layout_width="31dp"
-                    android:layout_height="31dp"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:background="@drawable/widget_play_btn_bg"
-                    android:contentDescription="@string/cd_play_track"
-                    android:padding="6dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
-
-                <LinearLayout
-                    android:id="@+id/widget_cur_fwd_text_a"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_marginEnd="6dp"
-                    android:layout_toStartOf="@id/widget_cur_fwd_play_a"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/widget_cur_fwd_title_a"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_track"
-                        android:textColor="#181615"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/widget_cur_fwd_artist_a"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_artist"
-                        android:textColor="#4E4742"
-                        android:textSize="10.5sp" />
-                </LinearLayout>
-            </RelativeLayout>
-        </RelativeLayout>
-
-        <!-- Forward Slot B -->
-        <RelativeLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent">
-
-            <ImageView
-                android:id="@+id/widget_cur_fwd_bg_b"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/cd_album_cover"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_default_music_cover" />
-
-            <RelativeLayout
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_alignStart="@id/widget_cur_fwd_bg_b"
-                android:layout_alignEnd="@id/widget_cur_fwd_bg_b"
-                android:layout_alignBottom="@id/widget_cur_fwd_bg_b"
-                android:paddingStart="10dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:id="@+id/widget_cur_fwd_play_b"
-                    android:layout_width="31dp"
-                    android:layout_height="31dp"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:background="@drawable/widget_play_btn_bg"
-                    android:contentDescription="@string/cd_play_track"
-                    android:padding="6dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
-
-                <LinearLayout
-                    android:id="@+id/widget_cur_fwd_text_b"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_marginEnd="6dp"
-                    android:layout_toStartOf="@id/widget_cur_fwd_play_b"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/widget_cur_fwd_title_b"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_track"
-                        android:textColor="#181615"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/widget_cur_fwd_artist_b"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_artist"
-                        android:textColor="#4E4742"
-                        android:textSize="10.5sp" />
-                </LinearLayout>
-            </RelativeLayout>
-        </RelativeLayout>
-    </ViewFlipper>
-
-    <!-- Reverse Cascade (step 2 = 70ms, slides Left-to-Right) -->
-    <ViewFlipper
-        android:id="@+id/flipper_current_rev"
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:layout_gravity="center"
-        android:inAnimation="@anim/cascade_rev_in_step2"
-        android:outAnimation="@anim/cascade_rev_out_step2"
-        android:visibility="gone">
-
-        <!-- Reverse Slot A -->
-        <RelativeLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent">
-
-            <ImageView
-                android:id="@+id/widget_cur_rev_bg_a"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/cd_album_cover"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_default_music_cover" />
-
-            <RelativeLayout
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_alignStart="@id/widget_cur_rev_bg_a"
-                android:layout_alignEnd="@id/widget_cur_rev_bg_a"
-                android:layout_alignBottom="@id/widget_cur_rev_bg_a"
-                android:paddingStart="10dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:id="@+id/widget_cur_rev_play_a"
-                    android:layout_width="31dp"
-                    android:layout_height="31dp"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:background="@drawable/widget_play_btn_bg"
-                    android:contentDescription="@string/cd_play_track"
-                    android:padding="6dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
-
-                <LinearLayout
-                    android:id="@+id/widget_cur_rev_text_a"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_marginEnd="6dp"
-                    android:layout_toStartOf="@id/widget_cur_rev_play_a"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/widget_cur_rev_title_a"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_track"
-                        android:textColor="#181615"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/widget_cur_rev_artist_a"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_artist"
-                        android:textColor="#4E4742"
-                        android:textSize="10.5sp" />
-                </LinearLayout>
-            </RelativeLayout>
-        </RelativeLayout>
-
-        <!-- Reverse Slot B -->
-        <RelativeLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent">
-
-            <ImageView
-                android:id="@+id/widget_cur_rev_bg_b"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/cd_album_cover"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_default_music_cover" />
-
-            <RelativeLayout
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_alignStart="@id/widget_cur_rev_bg_b"
-                android:layout_alignEnd="@id/widget_cur_rev_bg_b"
-                android:layout_alignBottom="@id/widget_cur_rev_bg_b"
-                android:paddingStart="10dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:id="@+id/widget_cur_rev_play_b"
-                    android:layout_width="31dp"
-                    android:layout_height="31dp"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:background="@drawable/widget_play_btn_bg"
-                    android:contentDescription="@string/cd_play_track"
-                    android:padding="6dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
-
-                <LinearLayout
-                    android:id="@+id/widget_cur_rev_text_b"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_marginEnd="6dp"
-                    android:layout_toStartOf="@id/widget_cur_rev_play_b"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/widget_cur_rev_title_b"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_track"
-                        android:textColor="#181615"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/widget_cur_rev_artist_b"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/unknown_artist"
-                        android:textColor="#4E4742"
-                        android:textSize="10.5sp" />
-                </LinearLayout>
-            </RelativeLayout>
-        </RelativeLayout>
-    </ViewFlipper>
 </FrameLayout>
