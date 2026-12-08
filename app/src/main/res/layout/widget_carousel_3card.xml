@@ -1,105 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Responsive height-fit carousel widget layout (for wide/standard widget sizes on any Android device) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_carousel_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- Unified 3-card overlapping carousel canvas (exact 1:1 square artwork, locked overlap, smooth animated frames) -->
-    <ImageView
-        android:id="@+id/widget_carousel_canvas"
-        android:layout_width="match_parent"
+    <RelativeLayout
+        android:id="@+id/widget_carousel_stage"
+        android:layout_width="wrap_content"
         android:layout_height="match_parent"
-        android:contentDescription="@string/cd_album_cover"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_default_music_cover" />
+        android:layout_gravity="center">
 
-    <!-- 3-column proportional touch targets aligned cleanly over Left, Center, and Right cards -->
-    <LinearLayout
-        android:id="@+id/widget_touch_overlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:baselineAligned="false"
-        android:orientation="horizontal"
-        android:weightSum="100">
-
-        <!-- Left Card Touch Zone: Tap = Previous Track -->
+        <!-- Proportional 3-card carousel canvas; adjustViewBounds matches exact 540:292 aspect ratio -->
         <ImageView
-            android:id="@+id/widget_card_prev"
-            android:layout_width="0dp"
+            android:id="@+id/widget_carousel_canvas"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="29"
-            android:background="@android:color/transparent"
-            android:contentDescription="@string/cd_previous_track"
-            android:src="@android:color/transparent" />
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/cd_album_cover"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_default_music_cover" />
 
-        <!-- Center Card Touch Zone: Main = Open Active Player, Bottom-End = Play/Pause -->
-        <RelativeLayout
-            android:id="@+id/widget_card_current"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="42">
+        <!-- Pixel-aligned touch overlay locked directly to the rendered canvas bounds -->
+        <LinearLayout
+            android:id="@+id/widget_touch_overlay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignStart="@id/widget_carousel_canvas"
+            android:layout_alignTop="@id/widget_carousel_canvas"
+            android:layout_alignEnd="@id/widget_carousel_canvas"
+            android:layout_alignBottom="@id/widget_carousel_canvas"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:weightSum="100">
 
+            <!-- Left Card Zone (30%): Tap = Previous Track -->
             <ImageView
-                android:id="@+id/widget_current_backdrop"
-                android:layout_width="match_parent"
+                android:id="@+id/widget_card_prev"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:layout_weight="30"
                 android:background="@android:color/transparent"
-                android:contentDescription="@string/cd_album_cover"
+                android:clickable="true"
+                android:contentDescription="@string/cd_previous_track"
+                android:focusable="true"
                 android:src="@android:color/transparent" />
 
-            <RelativeLayout
-                android:id="@+id/widget_current_footer"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_alignParentBottom="true">
+            <!-- Center Card Zone (40%): Upper 68% = Open Player, Bottom 32% = Text (62%) + Play/Pause (38%) -->
+            <LinearLayout
+                android:id="@+id/widget_card_current"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="40"
+                android:orientation="vertical"
+                android:weightSum="100">
 
                 <ImageView
-                    android:id="@+id/widget_btn_play_pause"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_alignParentEnd="true"
-                    android:layout_alignParentBottom="true"
+                    android:id="@+id/widget_current_backdrop"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="68"
                     android:background="@android:color/transparent"
-                    android:contentDescription="@string/cd_play_track"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_album_cover"
+                    android:focusable="true"
                     android:src="@android:color/transparent" />
 
                 <LinearLayout
-                    android:id="@+id/widget_current_text_area"
+                    android:id="@+id/widget_current_footer"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_alignParentStart="true"
-                    android:layout_toStartOf="@id/widget_btn_play_pause"
-                    android:orientation="vertical">
+                    android:layout_height="0dp"
+                    android:layout_weight="32"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal"
+                    android:weightSum="100">
 
-                    <TextView
-                        android:id="@+id/widget_current_title"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:maxLines="1"
-                        android:text="@string/unknown_track"
-                        android:textColor="#00000000"
-                        android:textSize="1sp" />
+                    <LinearLayout
+                        android:id="@+id/widget_current_text_area"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="62"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:id="@+id/widget_current_artist"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:maxLines="1"
-                        android:text="@string/unknown_artist"
-                        android:textColor="#00000000"
-                        android:textSize="1sp" />
+                        <TextView
+                            android:id="@+id/widget_current_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/unknown_track"
+                            android:textColor="#00000000"
+                            android:textSize="1sp" />
+
+                        <TextView
+                            android:id="@+id/widget_current_artist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/unknown_artist"
+                            android:textColor="#00000000"
+                            android:textSize="1sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:id="@+id/widget_btn_play_pause"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="38"
+                        android:background="@android:color/transparent"
+                        android:clickable="true"
+                        android:contentDescription="@string/cd_play_track"
+                        android:focusable="true"
+                        android:src="@android:color/transparent" />
                 </LinearLayout>
-            </RelativeLayout>
-        </RelativeLayout>
+            </LinearLayout>
 
-        <!-- Right Card Touch Zone: Tap = Next Track -->
-        <ImageView
-            android:id="@+id/widget_card_next"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="29"
-            android:background="@android:color/transparent"
-            android:contentDescription="@string/cd_next_track"
-            android:src="@android:color/transparent" />
-    </LinearLayout>
+            <!-- Right Card Zone (30%): Tap = Next Track -->
+            <ImageView
+                android:id="@+id/widget_card_next"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="30"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:contentDescription="@string/cd_next_track"
+                android:focusable="true"
+                android:src="@android:color/transparent" />
+        </LinearLayout>
+    </RelativeLayout>
 </FrameLayout>

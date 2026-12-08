@@ -31,19 +31,32 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `three card carousel remote views inflates cleanly`() {
+    fun `three card carousel remote views inflates cleanly in both responsive layouts`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val remoteViews = MusicWidgetProvider.buildRemoteViews(context)
-        val inflated = remoteViews.apply(context, FrameLayout(context))
-        assertNotNull(inflated)
-        assertNotNull(inflated.findViewById(R.id.widget_carousel_canvas))
-        assertNotNull(inflated.findViewById(R.id.widget_card_prev))
-        assertNotNull(inflated.findViewById(R.id.widget_card_next))
-        assertNotNull(inflated.findViewById(R.id.widget_current_backdrop))
-        assertNotNull(inflated.findViewById(R.id.widget_current_text_area))
-        assertNotNull(inflated.findViewById(R.id.widget_current_title))
-        assertNotNull(inflated.findViewById(R.id.widget_current_artist))
-        assertNotNull(inflated.findViewById(R.id.widget_btn_play_pause))
+        for (layoutRes in listOf(R.layout.widget_carousel_3card, R.layout.widget_carousel_3card_tall)) {
+            val remoteViews = MusicWidgetProvider.buildRemoteViews(context, layoutRes)
+            val inflated = remoteViews.apply(context, FrameLayout(context))
+            assertNotNull(inflated)
+            assertNotNull(inflated.findViewById(R.id.widget_carousel_canvas))
+            assertNotNull(inflated.findViewById(R.id.widget_card_prev))
+            assertNotNull(inflated.findViewById(R.id.widget_card_next))
+            assertNotNull(inflated.findViewById(R.id.widget_current_backdrop))
+            assertNotNull(inflated.findViewById(R.id.widget_current_text_area))
+            assertNotNull(inflated.findViewById(R.id.widget_current_title))
+            assertNotNull(inflated.findViewById(R.id.widget_current_artist))
+            assertNotNull(inflated.findViewById(R.id.widget_btn_play_pause))
+        }
+
+        val wideOptions = android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 380)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160)
+        }
+        val tallOptions = android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 200)
+        }
+        assertEquals(R.layout.widget_carousel_3card, MusicWidgetProvider.selectResponsiveLayoutRes(wideOptions))
+        assertEquals(R.layout.widget_carousel_3card_tall, MusicWidgetProvider.selectResponsiveLayoutRes(tallOptions))
     }
 
     @Test

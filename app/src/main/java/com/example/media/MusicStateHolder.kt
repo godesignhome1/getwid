@@ -243,7 +243,7 @@ object MusicStateHolder {
         _playbackState.value = newState
 
         if (trackChanged) {
-            pushWidgetCarouselTransition(prevState, newState, direction)
+            pushWidgetCarouselTransition(prevState, newState, direction, fromExternalEvent = true)
         } else {
             val visualChanged = prevState.isPlaying != newState.isPlaying ||
                 prevState.currentTrack.coverBitmap !== newState.currentTrack.coverBitmap ||
@@ -344,11 +344,20 @@ object MusicStateHolder {
         ensureInitialized(context)
         val state = _playbackState.value
 
-        if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
-            if (state.isPlaying) {
-                systemTransportActions?.pause()
+        if (state.source == MediaSource.SYSTEM_SESSION) {
+            val actions = systemTransportActions
+            if (actions != null) {
+                if (state.isPlaying) {
+                    actions.pause()
+                } else {
+                    actions.play()
+                }
             } else {
-                systemTransportActions?.play()
+                dispatchMediaKeyFallback(
+                    context = context,
+                    keyCode = if (state.isPlaying) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+                    targetPackage = state.activePackageName
+                )
             }
             return
         }
@@ -368,6 +377,29 @@ object MusicStateHolder {
             _playbackState.update { it.copy(isPlaying = true) }
         }
         pushWidgetUpdate()
+    }
+
+    private fun dispatchMediaKeyFallback(context: Context, keyCode: Int, targetPackage: String?) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val down = android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0)
+        val up = android.view.KeyEvent(now, now + 20L, android.view.KeyEvent.ACTION_UP, keyCode, 0)
+        if (!targetPackage.isNullOrBlank()) {
+            runCatching {
+                context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                    setPackage(targetPackage)
+                    putExtra(Intent.EXTRA_KEY_EVENT, down)
+                })
+                context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                    setPackage(targetPackage)
+                    putExtra(Intent.EXTRA_KEY_EVENT, up)
+                })
+            }
+        }
+        runCatching {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+            am?.dispatchMediaKeyEvent(down)
+            am?.dispatchMediaKeyEvent(up)
+        }
     }
 
     fun skipToNext(context: Context, onWidgetTransitionReady: ((PlaybackUiState, PlaybackUiState, Int) -> Unit)? = null) {
@@ -584,9 +616,16 @@ object MusicStateHolder {
     fun pushWidgetCarouselTransition(
         fromState: PlaybackUiState,
         toState: PlaybackUiState,
-        direction: Int
+        direction: Int,
+        fromExternalEvent: Boolean = false
     ) {
         val ctx = appContext ?: return
-        MusicWidgetProvider.animateCarouselTransition(ctx, fromState, toState, direction)
+        MusicWidgetProvider.animateCarouselTransition(
+            context = ctx,
+            fromState = fromState,
+            toState = toState,
+            direction = direction,
+            fromExternalEvent = fromExternalEvent
+        )
     }
 }

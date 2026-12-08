@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Responsive width-fit carousel widget layout (for narrow or tall widget sizes on any Android device) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_carousel_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <RelativeLayout
+        android:id="@+id/widget_carousel_stage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center">
+
+        <ImageView
+            android:id="@+id/widget_carousel_canvas"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/cd_album_cover"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_default_music_cover" />
+
+        <LinearLayout
+            android:id="@+id/widget_touch_overlay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignStart="@id/widget_carousel_canvas"
+            android:layout_alignTop="@id/widget_carousel_canvas"
+            android:layout_alignEnd="@id/widget_carousel_canvas"
+            android:layout_alignBottom="@id/widget_carousel_canvas"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:weightSum="100">
+
+            <ImageView
+                android:id="@+id/widget_card_prev"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="30"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:contentDescription="@string/cd_previous_track"
+                android:focusable="true"
+                android:src="@android:color/transparent" />
+
+            <LinearLayout
+                android:id="@+id/widget_card_current"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="40"
+                android:orientation="vertical"
+                android:weightSum="100">
+
+                <ImageView
+                    android:id="@+id/widget_current_backdrop"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="68"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_album_cover"
+                    android:focusable="true"
+                    android:src="@android:color/transparent" />
+
+                <LinearLayout
+                    android:id="@+id/widget_current_footer"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="32"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal"
+                    android:weightSum="100">
+
+                    <LinearLayout
+                        android:id="@+id/widget_current_text_area"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="62"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/widget_current_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/unknown_track"
+                            android:textColor="#00000000"
+                            android:textSize="1sp" />
+
+                        <TextView
+                            android:id="@+id/widget_current_artist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/unknown_artist"
+                            android:textColor="#00000000"
+                            android:textSize="1sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:id="@+id/widget_btn_play_pause"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="38"
+                        android:background="@android:color/transparent"
+                        android:clickable="true"
+                        android:contentDescription="@string/cd_play_track"
+                        android:focusable="true"
+                        android:src="@android:color/transparent" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/widget_card_next"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="30"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:contentDescription="@string/cd_next_track"
+                android:focusable="true"
+                android:src="@android:color/transparent" />
+        </LinearLayout>
+    </RelativeLayout>
+</FrameLayout>

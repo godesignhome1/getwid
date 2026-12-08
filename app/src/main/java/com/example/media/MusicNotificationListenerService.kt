@@ -86,18 +86,22 @@ class MusicNotificationListenerService : NotificationListenerService() {
 
         MusicStateHolder.registerSystemTransport(object : MusicStateHolder.SystemTransportActions {
             override fun play() {
+                if (activeController == null) refreshSessions()
                 activeController?.transportControls?.play()
             }
 
             override fun pause() {
+                if (activeController == null) refreshSessions()
                 activeController?.transportControls?.pause()
             }
 
             override fun skipToNext() {
+                if (activeController == null) refreshSessions()
                 activeController?.transportControls?.skipToNext()
             }
 
             override fun skipToPrevious() {
+                if (activeController == null) refreshSessions()
                 activeController?.transportControls?.skipToPrevious()
             }
 

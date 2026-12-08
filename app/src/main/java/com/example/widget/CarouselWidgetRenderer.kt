@@ -4,6 +4,7 @@ import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -29,29 +30,27 @@ import kotlin.math.roundToInt
 
 /**
  * Renders the 3-card frosted-blur carousel bitmaps for the Android Home Screen Widget:
- * - Unified proportional 3-card carousel canvas (540x276, ~582 KB) that guarantees locked card
- *   overlap with ZERO unwanted gaps on wide screens (including Samsung Galaxy S25 Ultra) and
- *   mathematically exact 1:1 square album artwork on all 3 cards.
- * - Center card (Playing): luminous cover-blurred light frosted glass + 1:1 album photo +
- *   left-aligned Title & Artist + right-aligned dark circular Play/Pause button.
- * - Side cards (Left & Right): completely flat/upright at 50% opacity with translucent frosted
- *   glass blended with the device's live wallpaper palette.
- * - Real frame-by-frame carousel swap animation (forward & reverse) composited smoothly from
- *   pre-rendered card bitmaps so every launcher (including Samsung One UI) displays the motion.
+ * - Unified proportional 3-card carousel canvas (540x292, ~630 KB) responsive on any Android device
+ *   with exact 1:1 square album artwork, clean borderless frosted glass cards, and a soft blurred
+ *   elevation shadow behind the active center card.
+ * - Real multi-frame carousel swap compositing (forward & reverse) for smooth transitions across
+ *   all Android launchers.
  */
 object CarouselWidgetRenderer {
 
-    // Legacy single-card dimensions (preserved for compatibility & tests)
+    // Legacy single-card dimensions (kept for compatibility)
     const val CENTER_W = 264
     const val CENTER_H = 328
     const val SIDE_W = 196
     const val SIDE_H = 244
 
-    // Unified proportional 3-card carousel canvas (~582 KB ARGB_8888 -> safely under 1 MB Binder limit)
+    // Unified proportional 3-card carousel canvas (~630 KB ARGB_8888, safely under 1 MB Binder limit)
+    // Extra 13px vertical padding top/bottom ensures the soft blurred shadow never clips or forms hard edges
     const val CAROUSEL_W = 540
-    const val CAROUSEL_H = 276
+    const val CAROUSEL_H = 292
+    const val CAROUSEL_ASPECT = CAROUSEL_W.toFloat() / CAROUSEL_H.toFloat()
 
-    // Individual pre-rendered card dimensions inside the unified carousel canvas:
+    // Individual pre-rendered card dimensions:
     // inset=10 -> art=200x200 (exact 1:1 square!), footer=56 -> 220x266
     const val CARD_W = 220
     const val CARD_H = 266
@@ -65,18 +64,17 @@ object CarouselWidgetRenderer {
         val oldNextSide: Bitmap,
         val settledPrevSide: Bitmap,
         val settledCurrentCenter: Bitmap,
-        val settledNextSide: Bitmap
+        val settledNextSide: Bitmap,
+        val cornerRadiusPx: Float
     )
 
-    /**
-     * Renders the resting 3-card overlapping carousel onto a single proportional 540x276 bitmap.
-     */
     fun renderSettledCarousel(
         context: Context,
         state: PlaybackUiState,
         config: WidgetConfig
     ): Bitmap {
         val wallpaperPalette = extractWallpaperPalette(context)
+        val cornerPx = cardCornerPx(CARD_W, config)
         val prevCard = renderSideCardOpaque(
             context = context,
             track = state.previousTrack,
@@ -107,16 +105,12 @@ object CarouselWidgetRenderer {
         val cx = CAROUSEL_W / 2f
         val cy = CAROUSEL_H / 2f
 
-        drawTransformedCard(canvas, prevCard, cx - SIDE_OFFSET_X, cy, SIDE_SCALE, 128, drawShadow = false)
-        drawTransformedCard(canvas, nextCard, cx + SIDE_OFFSET_X, cy, SIDE_SCALE, 128, drawShadow = false)
-        drawTransformedCard(canvas, centerCard, cx, cy, 1.0f, 255, drawShadow = true)
+        drawTransformedCard(canvas, prevCard, cx - SIDE_OFFSET_X, cy, SIDE_SCALE, 128, cornerPx, drawShadow = false)
+        drawTransformedCard(canvas, nextCard, cx + SIDE_OFFSET_X, cy, SIDE_SCALE, 128, cornerPx, drawShadow = false)
+        drawTransformedCard(canvas, centerCard, cx, cy, 1.0f, 255, cornerPx, drawShadow = true)
         return output
     }
 
-    /**
-     * Pre-renders all card bitmaps once before playing a multi-frame carousel swap animation
-     * so each intermediate animation frame composites in ~2ms.
-     */
     fun prepareTransitionAssets(
         context: Context,
         fromState: PlaybackUiState,
@@ -125,6 +119,7 @@ object CarouselWidgetRenderer {
         config: WidgetConfig
     ): CarouselTransitionAssets {
         val wallpaperPalette = extractWallpaperPalette(context)
+        val cornerPx = cardCornerPx(CARD_W, config)
 
         val oldPrevSide = renderSideCardOpaque(context, fromState.previousTrack, wallpaperPalette, config, CARD_W, CARD_H)
         val oldCurrentCenter = renderCenterCardFull(context, fromState.currentTrack, fromState.isPlaying, config, CARD_W, CARD_H)
@@ -150,15 +145,11 @@ object CarouselWidgetRenderer {
             oldNextSide = oldNextSide,
             settledPrevSide = settledPrevSide,
             settledCurrentCenter = settledCurrentCenter,
-            settledNextSide = settledNextSide
+            settledNextSide = settledNextSide,
+            cornerRadiusPx = cornerPx
         )
     }
 
-    /**
-     * Composites an interpolated carousel swap frame at normalized progress `0f..1f`.
-     * - direction >= 0 (Next): Right glides & scales into Center while Center glides & fades into Left.
-     * - direction < 0 (Previous): Left glides & scales into Center while Center glides & fades into Right.
-     */
     fun renderTransitionFrame(
         assets: CarouselTransitionAssets,
         direction: Int,
@@ -170,11 +161,12 @@ object CarouselWidgetRenderer {
         val canvas = Canvas(output)
         val cx = CAROUSEL_W / 2f
         val cy = CAROUSEL_H / 2f
+        val cornerPx = assets.cornerRadiusPx
 
         if (rawT >= 0.995f) {
-            drawTransformedCard(canvas, assets.settledPrevSide, cx - SIDE_OFFSET_X, cy, SIDE_SCALE, 128, drawShadow = false)
-            drawTransformedCard(canvas, assets.settledNextSide, cx + SIDE_OFFSET_X, cy, SIDE_SCALE, 128, drawShadow = false)
-            drawTransformedCard(canvas, assets.settledCurrentCenter, cx, cy, 1.0f, 255, drawShadow = true)
+            drawTransformedCard(canvas, assets.settledPrevSide, cx - SIDE_OFFSET_X, cy, SIDE_SCALE, 128, cornerPx, drawShadow = false)
+            drawTransformedCard(canvas, assets.settledNextSide, cx + SIDE_OFFSET_X, cy, SIDE_SCALE, 128, cornerPx, drawShadow = false)
+            drawTransformedCard(canvas, assets.settledCurrentCenter, cx, cy, 1.0f, 255, cornerPx, drawShadow = true)
             return output
         }
 
@@ -185,20 +177,20 @@ object CarouselWidgetRenderer {
             val exitSlot = lerp(-1f, -1.52f, t)
             val exitScale = lerp(SIDE_SCALE, 0.66f, t)
             val exitAlpha = lerp(128f, 0f, t).roundToInt().coerceIn(0, 255)
-            drawTransformedCard(canvas, assets.oldPrevSide, cx + exitSlot * SIDE_OFFSET_X, cy, exitScale, exitAlpha, drawShadow = false)
+            drawTransformedCard(canvas, assets.oldPrevSide, cx + exitSlot * SIDE_OFFSET_X, cy, exitScale, exitAlpha, cornerPx, drawShadow = false)
 
             // 2. Incoming new Right card glides in from far right to +1
             val enterSlot = lerp(1.52f, 1f, t)
             val enterScale = lerp(0.66f, SIDE_SCALE, t)
             val enterAlpha = lerp(0f, 128f, t).roundToInt().coerceIn(0, 255)
-            drawTransformedCard(canvas, assets.settledNextSide, cx + enterSlot * SIDE_OFFSET_X, cy, enterScale, enterAlpha, drawShadow = false)
+            drawTransformedCard(canvas, assets.settledNextSide, cx + enterSlot * SIDE_OFFSET_X, cy, enterScale, enterAlpha, cornerPx, drawShadow = false)
 
-            // 3. Departing Center card glides 0 -> -1, shrinking 1.0 -> 0.80 and fading 255 -> 128
+            // 3. Departing Center card glides 0 -> -1
             val departSlot = lerp(0f, -1f, t)
             val departScale = lerp(1f, SIDE_SCALE, t)
             val departAlpha = lerp(255f, 128f, t).roundToInt().coerceIn(0, 255)
 
-            // 4. Promoting Right card glides +1 -> 0, growing 0.80 -> 1.0 and brightening 128 -> 255
+            // 4. Promoting Right card glides +1 -> 0
             val promoteSlot = lerp(1f, 0f, t)
             val promoteScale = lerp(SIDE_SCALE, 1f, t)
             val promoteAlpha = lerp(128f, 255f, t).roundToInt().coerceIn(0, 255)
@@ -207,32 +199,28 @@ object CarouselWidgetRenderer {
             val promoteBitmap = if (t < 0.40f) assets.oldNextSide else assets.settledCurrentCenter
 
             if (t < 0.45f) {
-                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, drawShadow = false)
-                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, drawShadow = true)
+                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, cornerPx, drawShadow = false)
+                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, cornerPx, drawShadow = true)
             } else {
-                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, drawShadow = false)
-                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, drawShadow = true)
+                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, cornerPx, drawShadow = false)
+                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, cornerPx, drawShadow = true)
             }
         } else {
-            // Reverse (Previous): exact symmetric mirror
-            // 1. Exiting Right card glides further right and fades out
+            // Reverse (Previous): symmetric mirror
             val exitSlot = lerp(1f, 1.52f, t)
             val exitScale = lerp(SIDE_SCALE, 0.66f, t)
             val exitAlpha = lerp(128f, 0f, t).roundToInt().coerceIn(0, 255)
-            drawTransformedCard(canvas, assets.oldNextSide, cx + exitSlot * SIDE_OFFSET_X, cy, exitScale, exitAlpha, drawShadow = false)
+            drawTransformedCard(canvas, assets.oldNextSide, cx + exitSlot * SIDE_OFFSET_X, cy, exitScale, exitAlpha, cornerPx, drawShadow = false)
 
-            // 2. Incoming new Left card glides in from far left to -1
             val enterSlot = lerp(-1.52f, -1f, t)
             val enterScale = lerp(0.66f, SIDE_SCALE, t)
             val enterAlpha = lerp(0f, 128f, t).roundToInt().coerceIn(0, 255)
-            drawTransformedCard(canvas, assets.settledPrevSide, cx + enterSlot * SIDE_OFFSET_X, cy, enterScale, enterAlpha, drawShadow = false)
+            drawTransformedCard(canvas, assets.settledPrevSide, cx + enterSlot * SIDE_OFFSET_X, cy, enterScale, enterAlpha, cornerPx, drawShadow = false)
 
-            // 3. Departing Center card glides 0 -> +1
             val departSlot = lerp(0f, 1f, t)
             val departScale = lerp(1f, SIDE_SCALE, t)
             val departAlpha = lerp(255f, 128f, t).roundToInt().coerceIn(0, 255)
 
-            // 4. Promoting Left card glides -1 -> 0
             val promoteSlot = lerp(-1f, 0f, t)
             val promoteScale = lerp(SIDE_SCALE, 1f, t)
             val promoteAlpha = lerp(128f, 255f, t).roundToInt().coerceIn(0, 255)
@@ -241,11 +229,11 @@ object CarouselWidgetRenderer {
             val promoteBitmap = if (t < 0.40f) assets.oldPrevSide else assets.settledCurrentCenter
 
             if (t < 0.45f) {
-                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, drawShadow = false)
-                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, drawShadow = true)
+                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, cornerPx, drawShadow = false)
+                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, cornerPx, drawShadow = true)
             } else {
-                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, drawShadow = false)
-                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, drawShadow = true)
+                drawTransformedCard(canvas, departBitmap, cx + departSlot * SIDE_OFFSET_X, cy, departScale, departAlpha, cornerPx, drawShadow = false)
+                drawTransformedCard(canvas, promoteBitmap, cx + promoteSlot * SIDE_OFFSET_X, cy, promoteScale, promoteAlpha, cornerPx, drawShadow = true)
             }
         }
 
@@ -259,6 +247,7 @@ object CarouselWidgetRenderer {
         centerY: Float,
         scale: Float,
         alpha: Int,
+        cornerRadiusPx: Float,
         drawShadow: Boolean
     ) {
         if (alpha <= 1 || bitmap.isRecycled) return
@@ -267,12 +256,16 @@ object CarouselWidgetRenderer {
         val dst = RectF(centerX - halfW, centerY - halfH, centerX + halfW, centerY + halfH)
 
         if (drawShadow) {
-            val shadowAlpha = ((alpha / 255f) * 64f).roundToInt().coerceIn(0, 80)
+            // Soft feathered ambient elevation shadow (never a hard dark border!)
+            val shadowAlpha = ((alpha / 255f) * 54f).roundToInt().coerceIn(0, 60)
+            val blurRadius = (10f * scale).coerceAtLeast(4f)
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(shadowAlpha, 0, 0, 0)
+                maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
             }
-            val shadowRect = RectF(dst.left - 3f, dst.top + 3f, dst.right + 3f, dst.bottom + 7f)
-            canvas.drawRoundRect(shadowRect, 24f * scale, 24f * scale, shadowPaint)
+            val shadowRect = RectF(dst.left + 2f, dst.top + 4f, dst.right - 2f, dst.bottom + 5f)
+            val scaledCorner = cornerRadiusPx * scale
+            canvas.drawRoundRect(shadowRect, scaledCorner, scaledCorner, shadowPaint)
         }
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -365,10 +358,10 @@ object CarouselWidgetRenderer {
         )
     }
 
-    /**
-     * Reads the user's real live wallpaper palette using Android's zero-permission
-     * WallpaperManager.getWallpaperColors(FLAG_SYSTEM) API (API 27+).
-     */
+    private fun cardCornerPx(width: Int, config: WidgetConfig): Float {
+        return (config.cornerRadiusDp * (width / 172f)).coerceIn(18f, 44f)
+    }
+
     fun extractWallpaperPalette(context: Context): IntArray {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             val colors = runCatching {
@@ -389,11 +382,6 @@ object CarouselWidgetRenderer {
         )
     }
 
-    /**
-     * Luminous blur style for the center card: blurs the current track's album cover
-     * and layers a bright light frosted glass veil underneath the crisp 1:1 album photo,
-     * plus left-aligned Title & Artist and right-aligned Play/Pause button when drawFooter is true.
-     */
     private fun drawCoverBlurredCenterCard(
         context: Context,
         width: Int,
@@ -408,9 +396,9 @@ object CarouselWidgetRenderer {
         val canvas = Canvas(output)
         val w = width.toFloat()
         val h = height.toFloat()
-        val cornerPx = (config.cornerRadiusDp * (width / 172f)).coerceIn(18f, 44f)
+        val cornerPx = cardCornerPx(width, config)
 
-        val cardRect = RectF(1f, 1f, w - 1f, h - 1f)
+        val cardRect = RectF(0f, 0f, w, h)
         val clipPath = Path().apply {
             addRoundRect(cardRect, cornerPx, cornerPx, Path.Direction.CW)
         }
@@ -428,7 +416,7 @@ object CarouselWidgetRenderer {
             canvas.drawColor(Color.parseColor("#E8E1DC"))
         }
 
-        // 2. Luminous light frosted glass veil over the blurred album art
+        // 2. Luminous light frosted glass veil over the blurred album art (clean, borderless)
         val opacityFactor = config.cardOpacity.coerceIn(0.32f, 0.86f)
         val topVeilAlpha = if (config.frostedTone == FrostedTone.FROSTED_TRANSLUCENT) {
             (150 + opacityFactor * 72f).toInt().coerceIn(165, 224)
@@ -478,14 +466,12 @@ object CarouselWidgetRenderer {
             val btnCx = w - inset - btnRadius - 1f
             val btnCy = footerTop + footerHeight * 0.50f
 
-            // Dark circular Play / Pause button
             val btnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#181615")
                 style = Paint.Style.FILL
             }
             canvas.drawCircle(btnCx, btnCy, btnRadius, btnPaint)
 
-            // Crisp Play triangle or Pause bars
             val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 style = Paint.Style.FILL
@@ -510,7 +496,6 @@ object CarouselWidgetRenderer {
                 canvas.drawPath(triPath, glyphPaint)
             }
 
-            // Left-aligned Title & Artist
             val textStartX = inset * 1.15f
             val textMaxWidth = (btnCx - btnRadius - 8f - textStartX).coerceAtLeast(48f)
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -546,19 +531,6 @@ object CarouselWidgetRenderer {
             canvas.drawText(ellipsizedArtist, textStartX, artistY, artistPaint)
         }
 
-        // 5. Delicate luminous glass rim highlight
-        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = Color.argb(138, 255, 255, 255)
-        }
-        canvas.drawRoundRect(
-            RectF(cardRect.left + 1f, cardRect.top + 1f, cardRect.right - 1f, cardRect.bottom - 1f),
-            cornerPx,
-            cornerPx,
-            rimPaint
-        )
-
         canvas.restore()
         return output
     }
@@ -577,9 +549,9 @@ object CarouselWidgetRenderer {
         val canvas = Canvas(output)
         val w = width.toFloat()
         val h = height.toFloat()
-        val cornerPx = (config.cornerRadiusDp * (width / 172f)).coerceIn(18f, 44f)
+        val cornerPx = cardCornerPx(width, config)
 
-        val cardRect = RectF(1f, 1f, w - 1f, h - 1f)
+        val cardRect = RectF(0f, 0f, w, h)
         val clipPath = Path().apply {
             addRoundRect(cardRect, cornerPx, cornerPx, Path.Direction.CW)
         }
@@ -589,7 +561,6 @@ object CarouselWidgetRenderer {
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // 1. Blurred ambient bloom from the phone's real wallpaper colors
         val frostLayer = Bitmap.createBitmap((width / 2).coerceAtLeast(16), (height / 2).coerceAtLeast(16), Bitmap.Config.ARGB_8888)
         val frostCanvas = Canvas(frostLayer)
         val fw = frostLayer.width.toFloat()
@@ -645,7 +616,6 @@ object CarouselWidgetRenderer {
         }
         canvas.drawRect(cardRect, sheenPaint)
 
-        // 2. Crisp 1:1 square rounded album cover photo in the upper card area
         val inset = w * 0.04545f
         val artSize = w - inset * 2f
         val photoRect = RectF(
@@ -669,7 +639,6 @@ object CarouselWidgetRenderer {
         }
         canvas.restore()
 
-        // 3. Left-aligned Title (larger) & Artist (smaller) for side cards
         if (drawTextFooter) {
             val textMaxWidth = w - inset * 2.4f
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -705,19 +674,6 @@ object CarouselWidgetRenderer {
             canvas.drawText(ellipsizedTitle, inset * 1.15f, titleY, titlePaint)
             canvas.drawText(ellipsizedArtist, inset * 1.15f, artistY, artistPaint)
         }
-
-        // 4. Delicate luminous glass rim highlight
-        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = Color.argb(128, 255, 255, 255)
-        }
-        canvas.drawRoundRect(
-            RectF(cardRect.left + 1f, cardRect.top + 1f, cardRect.right - 1f, cardRect.bottom - 1f),
-            cornerPx,
-            cornerPx,
-            rimPaint
-        )
 
         canvas.restore()
         return output
