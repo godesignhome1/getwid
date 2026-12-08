@@ -1,6 +1,5 @@
 package com.example.media
 
-import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
@@ -16,7 +15,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
 import android.util.LruCache
 import coil.Coil
 import coil.request.ImageRequest
@@ -37,12 +35,8 @@ import java.util.Collections
 
 /**
  * Connects to active Android system MediaSessions (Spotify, YouTube Music, Deezer, Apple Music, etc.)
- * to mirror the current track, queue neighbors (previous & next), album art, and playback controls.
- *
- * Resilient connection behavior:
- * - Never wipes the last real played track when a player is paused or finalized/closed.
- * - Automatically re-attaches when media notifications reappear or sessions change.
- * - Proactively calls NotificationListenerService.requestRebind() if disconnected by the OS.
+ * to mirror the current track, queue neighbors (previous & next), album art (Bitmaps, content/http URIs,
+ * and automatic online artwork resolution when players omit queue thumbnails), and playback controls.
  */
 class MusicNotificationListenerService : NotificationListenerService() {
 
@@ -78,9 +72,9 @@ class MusicNotificationListenerService : NotificationListenerService() {
         }
 
         override fun onSessionDestroyed() {
+            activeController?.packageName?.let { cachedQueuesByPackage.remove(it) }
             activeController = null
-            // Keep the last real track, covers, and player package intact (just mark paused)
-            MusicStateHolder.markSystemSessionInactive()
+            MusicStateHolder.clearSystemSession()
             refreshSessions()
         }
     }
@@ -91,39 +85,20 @@ class MusicNotificationListenerService : NotificationListenerService() {
         mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
 
         MusicStateHolder.registerSystemTransport(object : MusicStateHolder.SystemTransportActions {
-            override fun hasActiveController(): Boolean {
-                if (activeController == null) {
-                    refreshSessions()
-                }
-                return activeController != null
+            override fun play() {
+                activeController?.transportControls?.play()
             }
 
-            override fun play(): Boolean {
-                if (activeController == null) refreshSessions()
-                val ctrl = activeController ?: return false
-                ctrl.transportControls.play()
-                return true
+            override fun pause() {
+                activeController?.transportControls?.pause()
             }
 
-            override fun pause(): Boolean {
-                if (activeController == null) refreshSessions()
-                val ctrl = activeController ?: return false
-                ctrl.transportControls.pause()
-                return true
+            override fun skipToNext() {
+                activeController?.transportControls?.skipToNext()
             }
 
-            override fun skipToNext(): Boolean {
-                if (activeController == null) refreshSessions()
-                val ctrl = activeController ?: return false
-                ctrl.transportControls.skipToNext()
-                return true
-            }
-
-            override fun skipToPrevious(): Boolean {
-                if (activeController == null) refreshSessions()
-                val ctrl = activeController ?: return false
-                ctrl.transportControls.skipToPrevious()
-                return true
+            override fun skipToPrevious() {
+                activeController?.transportControls?.skipToPrevious()
             }
 
             override fun refreshActiveSession() {
@@ -138,20 +113,6 @@ class MusicNotificationListenerService : NotificationListenerService() {
         refreshSessions()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        super.onNotificationPosted(sbn)
-        if (sbn != null && isMediaNotification(sbn)) {
-            refreshSessions()
-        }
-    }
-
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        super.onNotificationRemoved(sbn)
-        if (sbn != null && isMediaNotification(sbn)) {
-            refreshSessions()
-        }
-    }
-
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         detachActiveController()
@@ -159,19 +120,11 @@ class MusicNotificationListenerService : NotificationListenerService() {
             mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
         }
         MusicStateHolder.registerSystemTransport(null)
-        // Automatically request OS rebind so the connection stays alive across long idle periods
-        requestRebindIfEnabled(applicationContext)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()
-    }
-
-    private fun isMediaNotification(sbn: StatusBarNotification): Boolean {
-        val notif = sbn.notification ?: return false
-        return notif.category == Notification.CATEGORY_TRANSPORT ||
-            notif.extras?.containsKey("android.mediaSession") == true
     }
 
     private fun refreshSessions() {
@@ -188,12 +141,11 @@ class MusicNotificationListenerService : NotificationListenerService() {
             it.playbackState?.state == PlaybackState.STATE_PLAYING
         } ?: list.firstOrNull {
             it.metadata != null
-        } ?: list.firstOrNull()
+        }
 
         if (chosen == null) {
             detachActiveController()
-            // Preserve the last real track, covers, and active player package even when the player is closed
-            MusicStateHolder.markSystemSessionInactive()
+            MusicStateHolder.clearSystemSession()
             return
         }
 
@@ -246,7 +198,6 @@ class MusicNotificationListenerService : NotificationListenerService() {
             packageManager.getApplicationLabel(ai).toString()
         }.getOrDefault(controller.packageName)
 
-        // Read queue items (caching the last non-empty queue per package so transient empty reads never wipe nextTrack)
         val liveQueue = runCatching { controller.queue }.getOrNull().orEmpty()
         val queue = if (liveQueue.isNotEmpty()) {
             cachedQueuesByPackage[controller.packageName] = liveQueue
@@ -462,7 +413,9 @@ class MusicNotificationListenerService : NotificationListenerService() {
         return runCatching {
             val notifications = activeNotifications ?: return null
             val mediaNotification = notifications.firstOrNull { sbn ->
-                sbn.packageName == packageName && isMediaNotification(sbn)
+                sbn.packageName == packageName &&
+                    (sbn.notification.extras?.containsKey("android.mediaSession") == true ||
+                        sbn.notification.category == android.app.Notification.CATEGORY_TRANSPORT)
             } ?: return null
             val icon = mediaNotification.notification.getLargeIcon() ?: return null
             val drawable = icon.loadDrawable(applicationContext)
@@ -634,15 +587,6 @@ class MusicNotificationListenerService : NotificationListenerService() {
             val componentName = ComponentName(context, MusicNotificationListenerService::class.java)
             return enabledListeners.contains(componentName.flattenToString()) ||
                 enabledListeners.contains(context.packageName)
-        }
-
-        fun requestRebindIfEnabled(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
-            if (!isNotificationAccessEnabled(context)) return
-            val componentName = ComponentName(context, MusicNotificationListenerService::class.java)
-            runCatching {
-                requestRebind(componentName)
-            }
         }
     }
 }

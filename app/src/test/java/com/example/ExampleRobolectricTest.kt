@@ -5,21 +5,15 @@ import android.graphics.Bitmap
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.LastSessionStore
 import com.example.media.MusicStateHolder
-import com.example.model.DEFAULT_UNKNOWN_ARTIST
-import com.example.model.DEFAULT_UNKNOWN_TITLE
-import com.example.model.MediaSource
+import com.example.model.DefaultCarouselTracks
 import com.example.model.PlaybackUiState
 import com.example.model.TrackItem
 import com.example.model.WidgetConfig
-import com.example.model.defaultUnknownTrack
 import com.example.widget.CarouselWidgetRenderer
 import com.example.widget.MusicWidgetProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,22 +28,6 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("FramePlay", appName)
-    }
-
-    @Test
-    fun `initial default state uses unknown placeholders with no fake artists`() {
-        val initial = PlaybackUiState()
-        assertEquals(MediaSource.IDLE, initial.source)
-        assertEquals(0, initial.tracks.size)
-        assertEquals(DEFAULT_UNKNOWN_TITLE, initial.currentTrack.title)
-        assertEquals(DEFAULT_UNKNOWN_ARTIST, initial.currentTrack.artist)
-        assertNull(initial.currentTrack.coverResId)
-        assertEquals(DEFAULT_UNKNOWN_TITLE, initial.previousTrack.title)
-        assertEquals(DEFAULT_UNKNOWN_ARTIST, initial.previousTrack.artist)
-        assertNull(initial.previousTrack.coverResId)
-        assertEquals(DEFAULT_UNKNOWN_TITLE, initial.nextTrack.title)
-        assertEquals(DEFAULT_UNKNOWN_ARTIST, initial.nextTrack.artist)
-        assertNull(initial.nextTrack.coverResId)
     }
 
     @Test
@@ -69,7 +47,38 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `marking system session inactive preserves real tracks and artwork`() {
+    fun `missing track metadata falls back to unknown strings and default black cover`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MusicStateHolder.clearSystemSession()
+        MusicStateHolder.updateFromSystemSession(
+            title = "",
+            artist = "",
+            album = "",
+            durationMs = 120_000L,
+            isPlaying = false,
+            packageName = "com.example.player",
+            appLabel = "Player",
+            albumArt = null
+        )
+        val state = MusicStateHolder.playbackState.value
+        assertEquals("Música Desconhecida", state.currentTrack.title)
+        assertEquals("Artista Desconhecido", state.currentTrack.artist)
+        assertEquals("Música Desconhecida", state.previousTrack.title)
+        assertEquals("Artista Desconhecido", state.previousTrack.artist)
+        assertEquals("Música Desconhecida", state.nextTrack.title)
+        assertEquals("Artista Desconhecido", state.nextTrack.artist)
+
+        val remoteViews = MusicWidgetProvider.buildRemoteViews(context)
+        val inflated = remoteViews.apply(context, FrameLayout(context))
+        assertNotNull(inflated)
+        val titleView = inflated.findViewById<TextView>(R.id.widget_current_title)
+        val artistView = inflated.findViewById<TextView>(R.id.widget_current_artist)
+        assertEquals("Música Desconhecida", titleView.text.toString())
+        assertEquals("Artista Desconhecido", artistView.text.toString())
+    }
+
+    @Test
+    fun `next track artwork is preserved across repeated playback state ticks`() {
         MusicStateHolder.clearSystemSession()
         val artCurrent = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         val artNext = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
@@ -93,40 +102,24 @@ class ExampleRobolectricTest {
             queueNext = queueNext
         )
 
-        // Simulate player being finalized / session destroyed
-        MusicStateHolder.markSystemSessionInactive()
+        assertEquals("Próxima Faixa", MusicStateHolder.playbackState.value.nextTrack.title)
+        assertNotNull(MusicStateHolder.playbackState.value.nextTrack.coverBitmap)
 
-        val afterClose = MusicStateHolder.playbackState.value
-        assertEquals(MediaSource.SYSTEM_SESSION, afterClose.source)
-        assertFalse(afterClose.isPlaying)
-        assertEquals("Faixa Atual", afterClose.currentTrack.title)
-        assertEquals("Artista Atual", afterClose.currentTrack.artist)
-        assertNotNull(afterClose.currentTrack.coverBitmap)
-        assertEquals("Próxima Faixa", afterClose.nextTrack.title)
-        assertNotNull(afterClose.nextTrack.coverBitmap)
-        assertEquals("com.spotify.music", afterClose.activePackageName)
-    }
+        MusicStateHolder.updateFromSystemSession(
+            title = "Faixa Atual",
+            artist = "Artista Atual",
+            album = "Álbum",
+            durationMs = 180_000L,
+            isPlaying = true,
+            packageName = "com.spotify.music",
+            appLabel = "Spotify",
+            albumArt = artCurrent,
+            queueNext = null
+        )
 
-    @Test
-    fun `last session store persists and restores tracks and covers`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = LastSessionStore(context)
-        store.clear()
-
-        val coverBmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
-        val current = TrackItem(id = "c1", title = "Minha Música", artist = "Meu Artista", coverBitmap = coverBmp)
-        val prev = TrackItem(id = "p1", title = "Anterior", artist = "Artista 1", coverBitmap = coverBmp)
-        val next = TrackItem(id = "n1", title = "Seguinte", artist = "Artista 2", coverBitmap = coverBmp)
-
-        store.saveSession(current, prev, next, "com.spotify.music", "Spotify")
-        val restored = store.loadSession()
-        assertNotNull(restored)
-        assertEquals("Minha Música", restored!!.currentTrack.title)
-        assertEquals("Anterior", restored.previousTrack.title)
-        assertEquals("Seguinte", restored.nextTrack.title)
-        assertEquals("com.spotify.music", restored.packageName)
-        assertNotNull(restored.currentTrack.coverBitmap)
-        assertNotNull(restored.nextTrack.coverBitmap)
+        val afterTick = MusicStateHolder.playbackState.value
+        assertEquals("Próxima Faixa", afterTick.nextTrack.title)
+        assertNotNull(afterTick.nextTrack.coverBitmap)
     }
 
     @Test
@@ -134,15 +127,15 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val config = WidgetConfig()
         val fromState = PlaybackUiState(
-            previousTrack = defaultUnknownTrack("p0"),
-            currentTrack = defaultUnknownTrack("c0"),
-            nextTrack = defaultUnknownTrack("n0"),
-            isPlaying = false
+            previousTrack = DefaultCarouselTracks[0],
+            currentTrack = DefaultCarouselTracks[1],
+            nextTrack = DefaultCarouselTracks[2],
+            isPlaying = true
         )
         val toNextState = PlaybackUiState(
-            previousTrack = defaultUnknownTrack("c0"),
-            currentTrack = defaultUnknownTrack("n0"),
-            nextTrack = defaultUnknownTrack("n1"),
+            previousTrack = DefaultCarouselTracks[1],
+            currentTrack = DefaultCarouselTracks[2],
+            nextTrack = DefaultCarouselTracks[3],
             isPlaying = true
         )
 
@@ -159,6 +152,19 @@ class ExampleRobolectricTest {
         )
         for (p in floatArrayOf(0f, 0.35f, 0.70f, 1f)) {
             val frame = CarouselWidgetRenderer.renderTransitionFrame(forwardAssets, +1, p)
+            assertEquals(CarouselWidgetRenderer.CAROUSEL_W, frame.width)
+            assertEquals(CarouselWidgetRenderer.CAROUSEL_H, frame.height)
+        }
+
+        val reverseAssets = CarouselWidgetRenderer.prepareTransitionAssets(
+            context = context,
+            fromState = toNextState,
+            toState = fromState,
+            direction = -1,
+            config = config
+        )
+        for (p in floatArrayOf(0f, 0.35f, 0.70f, 1f)) {
+            val frame = CarouselWidgetRenderer.renderTransitionFrame(reverseAssets, -1, p)
             assertEquals(CarouselWidgetRenderer.CAROUSEL_W, frame.width)
             assertEquals(CarouselWidgetRenderer.CAROUSEL_H, frame.height)
         }

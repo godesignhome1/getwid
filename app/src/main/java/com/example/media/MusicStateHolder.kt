@@ -5,22 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.SystemClock
 import android.util.LruCache
-import android.view.KeyEvent
 import com.example.MainActivity
-import com.example.data.LastSessionStore
 import com.example.data.WidgetPreferencesRepository
 import com.example.model.DEFAULT_UNKNOWN_ARTIST
 import com.example.model.DEFAULT_UNKNOWN_TITLE
+import com.example.model.DefaultCarouselTracks
 import com.example.model.MediaSource
 import com.example.model.PlaybackUiState
 import com.example.model.TrackItem
 import com.example.model.WidgetConfig
-import com.example.model.defaultUnknownTrack
 import com.example.widget.MusicWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,16 +31,13 @@ import kotlinx.coroutines.launch
 /**
  * Process-wide reactive bridge synchronizing:
  * - The Compose 3-card interactive carousel (with smooth frame-swap rotation animations)
- * - Real system MediaSessions (Spotify, YouTube Music, Deezer, etc.) with persistent disk backup
- *   so the connection and last-played artwork stay intact even if the player closes or Android
- *   restarts the background process
- * - User-imported local audio files
+ * - Real system MediaSessions (Spotify, YouTube Music, Deezer, etc.) with queue & bidirectional history
+ * - Built-in & local audio playback
  * - The real Android Home Screen 3-card carousel widget (MusicWidgetProvider)
  */
 object MusicStateHolder {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _playbackState = MutableStateFlow(PlaybackUiState())
     val playbackState: StateFlow<PlaybackUiState> = _playbackState.asStateFlow()
@@ -55,72 +48,37 @@ object MusicStateHolder {
     private var initialized = false
     private var appContext: Context? = null
     private var prefsRepo: WidgetPreferencesRepository? = null
-    private var lastSessionStore: LastSessionStore? = null
     private var audioEngine: AmbientAudioEngine? = null
     private var activeSessionActivity: PendingIntent? = null
 
-    // Bidirectional history + artwork cache so previous & next cards reliably keep real artwork
     private val backHistory = ArrayDeque<TrackItem>()
     private val forwardHistory = ArrayDeque<TrackItem>()
     private val artworkCache = LruCache<String, Bitmap>(32)
 
-    // Tracks user-initiated skip direction for async external MediaSessions
     private var pendingSkipDirection: Int = 0
     private var pendingSkipTimestampMs: Long = 0L
 
     private var systemTransportActions: SystemTransportActions? = null
 
     interface SystemTransportActions {
-        fun hasActiveController(): Boolean
-        fun play(): Boolean
-        fun pause(): Boolean
-        fun skipToNext(): Boolean
-        fun skipToPrevious(): Boolean
+        fun play()
+        fun pause()
+        fun skipToNext()
+        fun skipToPrevious()
         fun refreshActiveSession()
     }
 
     fun ensureInitialized(context: Context) {
-        val ctx = context.applicationContext
-        appContext = ctx
-        if (lastSessionStore == null) {
-            lastSessionStore = LastSessionStore(ctx)
-        }
-
         if (initialized) {
-            refreshNotificationAccessStatus(ctx)
+            refreshNotificationAccessStatus(context)
             return
         }
         initialized = true
+        val ctx = context.applicationContext
+        appContext = ctx
         val repo = WidgetPreferencesRepository(ctx)
         prefsRepo = repo
         audioEngine = AmbientAudioEngine(ctx)
-
-        // Synchronously restore last played real session from disk before rendering any widget frame
-        // so killing/pausing the player or restarting the process NEVER drops covers or reverts to placeholders!
-        if (_playbackState.value.source == MediaSource.IDLE) {
-            lastSessionStore?.loadSession()?.let { saved ->
-                saved.currentTrack.coverBitmap?.let {
-                    cacheArtwork(saved.currentTrack.title, saved.currentTrack.artist, saved.currentTrack.coverUri, it)
-                }
-                saved.previousTrack.coverBitmap?.let {
-                    cacheArtwork(saved.previousTrack.title, saved.previousTrack.artist, saved.previousTrack.coverUri, it)
-                }
-                saved.nextTrack.coverBitmap?.let {
-                    cacheArtwork(saved.nextTrack.title, saved.nextTrack.artist, saved.nextTrack.coverUri, it)
-                }
-                _playbackState.update { state ->
-                    state.copy(
-                        currentTrack = saved.currentTrack,
-                        previousTrack = saved.previousTrack,
-                        nextTrack = saved.nextTrack,
-                        isPlaying = false,
-                        source = MediaSource.SYSTEM_SESSION,
-                        activePackageName = saved.packageName,
-                        activeAppLabel = saved.appLabel
-                    )
-                }
-            }
-        }
 
         refreshNotificationAccessStatus(ctx)
 
@@ -146,12 +104,7 @@ object MusicStateHolder {
         val granted = MusicNotificationListenerService.isNotificationAccessEnabled(context)
         _playbackState.update { it.copy(isNotificationAccessGranted = granted) }
         if (granted) {
-            if (systemTransportActions == null) {
-                // Wake up & rebind NotificationListenerService if the OS unbound it after inactivity
-                MusicNotificationListenerService.requestRebindIfEnabled(context)
-            } else {
-                systemTransportActions?.refreshActiveSession()
-            }
+            systemTransportActions?.refreshActiveSession()
         }
     }
 
@@ -209,31 +162,24 @@ object MusicStateHolder {
             }
             pendingSkipDirection = 0
 
-            val previousWasReal = previousCurrent.title != DEFAULT_UNKNOWN_TITLE
             when {
                 backHistory.lastOrNull()?.id == current.id || recentManualDir < 0 -> {
                     if (backHistory.lastOrNull()?.id == current.id) {
                         backHistory.removeLast()
                     }
-                    if (previousWasReal) {
-                        forwardHistory.addLast(previousCurrent)
-                        if (forwardHistory.size > 12) forwardHistory.removeFirst()
-                    }
+                    forwardHistory.addLast(previousCurrent)
+                    if (forwardHistory.size > 12) forwardHistory.removeFirst()
                     direction = -1
                 }
                 forwardHistory.lastOrNull()?.id == current.id -> {
                     forwardHistory.removeLast()
-                    if (previousWasReal) {
-                        backHistory.addLast(previousCurrent)
-                        if (backHistory.size > 12) backHistory.removeFirst()
-                    }
+                    backHistory.addLast(previousCurrent)
+                    if (backHistory.size > 12) backHistory.removeFirst()
                     direction = +1
                 }
                 else -> {
-                    if (previousWasReal) {
-                        backHistory.addLast(previousCurrent)
-                        if (backHistory.size > 12) backHistory.removeFirst()
-                    }
+                    backHistory.addLast(previousCurrent)
+                    if (backHistory.size > 12) backHistory.removeFirst()
                     forwardHistory.clear()
                     direction = +1
                 }
@@ -243,11 +189,9 @@ object MusicStateHolder {
         val enrichedQueuePrev = queuePrevious?.enrichWithCachedArt()
         val enrichedQueueNext = queueNext?.enrichWithCachedArt()
 
-        // Preserve already-resolved previous/next tracks across repeated onPlaybackStateChanged ticks
         val existingPrevIfValid = if (!trackChanged &&
             prevState.source == MediaSource.SYSTEM_SESSION &&
-            !prevState.previousTrack.id.startsWith("sys_prev_placeholder_") &&
-            prevState.previousTrack.title != DEFAULT_UNKNOWN_TITLE
+            !prevState.previousTrack.id.startsWith("sys_prev_placeholder_")
         ) {
             prevState.previousTrack.enrichWithCachedArt()
         } else {
@@ -255,8 +199,7 @@ object MusicStateHolder {
         }
         val existingNextIfValid = if (!trackChanged &&
             prevState.source == MediaSource.SYSTEM_SESSION &&
-            !prevState.nextTrack.id.startsWith("sys_next_placeholder_") &&
-            prevState.nextTrack.title != DEFAULT_UNKNOWN_TITLE
+            !prevState.nextTrack.id.startsWith("sys_next_placeholder_")
         ) {
             prevState.nextTrack.enrichWithCachedArt()
         } else {
@@ -266,12 +209,24 @@ object MusicStateHolder {
         val resolvedPrev = enrichedQueuePrev
             ?: existingPrevIfValid
             ?: backHistory.lastOrNull()?.enrichWithCachedArt()
-            ?: defaultUnknownTrack("sys_prev_placeholder_$packageName")
+            ?: TrackItem(
+                id = "sys_prev_placeholder_$packageName",
+                title = DEFAULT_UNKNOWN_TITLE,
+                artist = DEFAULT_UNKNOWN_ARTIST,
+                coverBitmap = null,
+                coverResId = null
+            )
 
         val resolvedNext = enrichedQueueNext
             ?: existingNextIfValid
             ?: forwardHistory.lastOrNull()?.enrichWithCachedArt()
-            ?: defaultUnknownTrack("sys_next_placeholder_$packageName")
+            ?: TrackItem(
+                id = "sys_next_placeholder_$packageName",
+                title = DEFAULT_UNKNOWN_TITLE,
+                artist = DEFAULT_UNKNOWN_ARTIST,
+                coverBitmap = null,
+                coverResId = null
+            )
 
         val newState = prevState.copy(
             currentTrack = current,
@@ -286,8 +241,6 @@ object MusicStateHolder {
             transitionDirection = direction
         )
         _playbackState.value = newState
-
-        persistSessionAsync(newState)
 
         if (trackChanged) {
             pushWidgetCarouselTransition(prevState, newState, direction)
@@ -304,24 +257,6 @@ object MusicStateHolder {
         }
     }
 
-    /**
-     * Called when the music player app is closed/finalized or its MediaSession is destroyed.
-     * Preserves the real last-played tracks, cover artwork, and player package so the widget
-     * NEVER resets to unknown/fake tracks and can still wake up & resume the player on tap.
-     */
-    fun markSystemSessionInactive() {
-        activeSessionActivity = null
-        val prevState = _playbackState.value
-        if (prevState.source == MediaSource.SYSTEM_SESSION && prevState.isPlaying) {
-            _playbackState.update { it.copy(isPlaying = false) }
-            pushWidgetUpdate()
-        }
-    }
-
-    /**
-     * Applies asynchronously downloaded artwork bitmaps onto the matching current/previous/next card
-     * and persists + refreshes the Home Screen widget.
-     */
     fun applyResolvedSystemArtwork(
         currentBitmap: Bitmap?,
         prevTrackId: String?,
@@ -363,7 +298,6 @@ object MusicStateHolder {
                 }
             }
             if (updated) {
-                persistSessionAsync(_playbackState.value)
                 pushWidgetUpdate()
             }
         }
@@ -381,163 +315,97 @@ object MusicStateHolder {
         return trackId == null && title == null && coverUri == null
     }
 
-    /**
-     * Resets state cleanly to default unknown placeholders (Música Desconhecida / Artista Desconhecido
-     * with black default music icon). Used only for explicit resets/tests—never called when a player closes.
-     */
     fun clearSystemSession() {
         activeSessionActivity = null
         backHistory.clear()
         forwardHistory.clear()
-        lastSessionStore?.clear()
-        val list = _playbackState.value.tracks
-        if (list.isNotEmpty()) {
-            val current = list.first()
+        if (_playbackState.value.source == MediaSource.SYSTEM_SESSION) {
+            val list = _playbackState.value.tracks.ifEmpty { DefaultCarouselTracks }
+            val centerIdx = 1.coerceAtMost(list.lastIndex)
+            val current = list[centerIdx]
             _playbackState.update {
                 it.copy(
                     currentTrack = current,
-                    previousTrack = neighborTrack(list, 0, -1),
-                    nextTrack = neighborTrack(list, 0, +1),
+                    previousTrack = neighborTrack(list, centerIdx, -1),
+                    nextTrack = neighborTrack(list, centerIdx, +1),
                     isPlaying = false,
-                    source = MediaSource.LOCAL_FILE,
+                    source = if (current.localAudioUri != null) MediaSource.LOCAL_FILE else MediaSource.BUILT_IN_PREVIEW,
                     activePackageName = null,
                     activeAppLabel = null,
                     transitionSequence = it.transitionSequence + 1L,
                     transitionDirection = 1
                 )
             }
-        } else {
-            _playbackState.update {
-                it.copy(
-                    currentTrack = defaultUnknownTrack("default_current"),
-                    previousTrack = defaultUnknownTrack("default_previous"),
-                    nextTrack = defaultUnknownTrack("default_next"),
-                    isPlaying = false,
-                    source = MediaSource.IDLE,
-                    activePackageName = null,
-                    activeAppLabel = null,
-                    transitionSequence = it.transitionSequence + 1L,
-                    transitionDirection = 1
-                )
-            }
+            pushWidgetUpdate()
         }
-        pushWidgetUpdate()
     }
 
     fun togglePlayPause(context: Context) {
         ensureInitialized(context)
         val state = _playbackState.value
 
-        if (state.source == MediaSource.LOCAL_FILE && state.currentTrack.localAudioUri != null) {
+        if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
             if (state.isPlaying) {
-                audioEngine?.stopAll()
-                _playbackState.update { it.copy(isPlaying = false) }
+                systemTransportActions?.pause()
             } else {
-                audioEngine?.playLocalAudio(state.currentTrack.localAudioUri, 0L) {
+                systemTransportActions?.play()
+            }
+            return
+        }
+
+        if (state.isPlaying) {
+            audioEngine?.stopAll()
+            _playbackState.update { it.copy(isPlaying = false) }
+        } else {
+            val track = state.currentTrack
+            if (track.localAudioUri != null) {
+                audioEngine?.playLocalAudio(track.localAudioUri, 0L) {
                     scope.launch { skipToNext(context) }
                 }
-                _playbackState.update { it.copy(isPlaying = true) }
+            } else {
+                audioEngine?.playSynthPreset(track.synthPresetIndex)
             }
-            pushWidgetUpdate()
-            return
+            _playbackState.update { it.copy(isPlaying = true) }
         }
-
-        // 1. Control active system MediaController directly if connected
-        val handledByController = if (state.isPlaying) {
-            systemTransportActions?.pause() == true
-        } else {
-            systemTransportActions?.play() == true
-        }
-        if (handledByController) return
-
-        // 2. Player was finalized/closed or listener unbound: rebind listener & wake player via MediaButton!
-        MusicNotificationListenerService.requestRebindIfEnabled(context)
-        val keyCode = if (state.isPlaying) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
-        dispatchMediaButtonToPlayer(context, keyCode, state.activePackageName)
+        pushWidgetUpdate()
     }
 
-    fun skipToNext(
-        context: Context,
-        onWidgetTransitionReady: ((PlaybackUiState, PlaybackUiState, Int) -> Unit)? = null
-    ) {
+    fun skipToNext(context: Context, onWidgetTransitionReady: ((PlaybackUiState, PlaybackUiState, Int) -> Unit)? = null) {
         ensureInitialized(context)
         val state = _playbackState.value
-
-        if (state.source == MediaSource.LOCAL_FILE && state.tracks.isNotEmpty()) {
-            val idx = state.tracks.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
-            val nextIdx = (idx + 1) % state.tracks.size
-            selectTrackAt(context, state.tracks, nextIdx, autoPlay = state.isPlaying, direction = +1, onWidgetTransitionReady = onWidgetTransitionReady)
+        if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
+            pendingSkipDirection = +1
+            pendingSkipTimestampMs = System.currentTimeMillis()
+            systemTransportActions?.skipToNext()
             return
         }
-
-        pendingSkipDirection = +1
-        pendingSkipTimestampMs = System.currentTimeMillis()
-        if (systemTransportActions?.skipToNext() == true) return
-
-        MusicNotificationListenerService.requestRebindIfEnabled(context)
-        dispatchMediaButtonToPlayer(context, KeyEvent.KEYCODE_MEDIA_NEXT, state.activePackageName)
+        val list = state.tracks
+        if (list.isEmpty()) return
+        val idx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
+        val nextIdx = (idx + 1) % list.size
+        selectTrackAt(context, list, nextIdx, autoPlay = state.isPlaying, direction = +1, onWidgetTransitionReady = onWidgetTransitionReady)
     }
 
-    fun skipToPrevious(
-        context: Context,
-        onWidgetTransitionReady: ((PlaybackUiState, PlaybackUiState, Int) -> Unit)? = null
-    ) {
+    fun skipToPrevious(context: Context, onWidgetTransitionReady: ((PlaybackUiState, PlaybackUiState, Int) -> Unit)? = null) {
         ensureInitialized(context)
         val state = _playbackState.value
-
-        if (state.source == MediaSource.LOCAL_FILE && state.tracks.isNotEmpty()) {
-            val idx = state.tracks.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
-            val prevIdx = if (idx == 0) state.tracks.lastIndex else idx - 1
-            selectTrackAt(context, state.tracks, prevIdx, autoPlay = state.isPlaying, direction = -1, onWidgetTransitionReady = onWidgetTransitionReady)
+        if (state.source == MediaSource.SYSTEM_SESSION && systemTransportActions != null) {
+            pendingSkipDirection = -1
+            pendingSkipTimestampMs = System.currentTimeMillis()
+            systemTransportActions?.skipToPrevious()
             return
         }
-
-        pendingSkipDirection = -1
-        pendingSkipTimestampMs = System.currentTimeMillis()
-        if (systemTransportActions?.skipToPrevious() == true) return
-
-        MusicNotificationListenerService.requestRebindIfEnabled(context)
-        dispatchMediaButtonToPlayer(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS, state.activePackageName)
-    }
-
-    /**
-     * Dispatches standard Android media key events to wake up and resume the last active music player
-     * even after the player app was closed/finalized in the background.
-     */
-    private fun dispatchMediaButtonToPlayer(context: Context, keyCode: Int, targetPackage: String?) {
-        val now = SystemClock.uptimeMillis()
-        val downEvent = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
-        val upEvent = KeyEvent(now, now + 20L, KeyEvent.ACTION_UP, keyCode, 0)
-
-        // 1. Target the remembered music player package directly via ACTION_MEDIA_BUTTON
-        if (!targetPackage.isNullOrBlank()) {
-            runCatching {
-                val downIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
-                    setPackage(targetPackage)
-                    putExtra(Intent.EXTRA_KEY_EVENT, downEvent)
-                }
-                val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
-                    setPackage(targetPackage)
-                    putExtra(Intent.EXTRA_KEY_EVENT, upEvent)
-                }
-                context.sendBroadcast(downIntent)
-                context.sendBroadcast(upIntent)
-            }
-        }
-
-        // 2. Also dispatch via AudioManager so Android's MediaSessionService routes it to the last player
-        runCatching {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            audioManager?.dispatchMediaKeyEvent(downEvent)
-            audioManager?.dispatchMediaKeyEvent(upEvent)
-        }
+        val list = state.tracks
+        if (list.isEmpty()) return
+        val idx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
+        val prevIdx = if (idx == 0) list.lastIndex else idx - 1
+        selectTrackAt(context, list, prevIdx, autoPlay = state.isPlaying, direction = -1, onWidgetTransitionReady = onWidgetTransitionReady)
     }
 
     fun selectTrack(context: Context, track: TrackItem, autoPlay: Boolean = true) {
         ensureInitialized(context)
         val state = _playbackState.value
         val list = state.tracks
-        if (list.isEmpty()) return
         val currentIdx = list.indexOfFirst { it.id == state.currentTrack.id }.coerceAtLeast(0)
         val targetIdx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         val dir = if (targetIdx < currentIdx) -1 else +1
@@ -556,21 +424,26 @@ object MusicStateHolder {
         audioEngine?.stopAll()
         val prevState = _playbackState.value
         val track = list[index]
+        val src = if (track.localAudioUri != null) MediaSource.LOCAL_FILE else MediaSource.BUILT_IN_PREVIEW
 
         val newState = prevState.copy(
             currentTrack = track,
             previousTrack = neighborTrack(list, index, -1),
             nextTrack = neighborTrack(list, index, +1),
             isPlaying = autoPlay,
-            source = MediaSource.LOCAL_FILE,
+            source = src,
             transitionSequence = prevState.transitionSequence + 1L,
             transitionDirection = direction
         )
         _playbackState.value = newState
 
-        if (autoPlay && track.localAudioUri != null) {
-            audioEngine?.playLocalAudio(track.localAudioUri, 0L) {
-                scope.launch { skipToNext(context) }
+        if (autoPlay) {
+            if (track.localAudioUri != null) {
+                audioEngine?.playLocalAudio(track.localAudioUri, 0L) {
+                    scope.launch { skipToNext(context) }
+                }
+            } else {
+                audioEngine?.playSynthPreset(track.synthPresetIndex)
             }
         }
         if (onWidgetTransitionReady != null) {
@@ -582,23 +455,8 @@ object MusicStateHolder {
 
     private fun neighborTrack(list: List<TrackItem>, index: Int, delta: Int): TrackItem {
         val size = list.size
-        if (size <= 1) return defaultUnknownTrack(if (delta < 0) "local_prev_empty" else "local_next_empty")
         val target = ((index + delta) % size + size) % size
         return list[target]
-    }
-
-    private fun persistSessionAsync(state: PlaybackUiState) {
-        if (state.source != MediaSource.SYSTEM_SESSION) return
-        val store = lastSessionStore ?: return
-        ioScope.launch {
-            store.saveSession(
-                current = state.currentTrack,
-                previous = state.previousTrack,
-                next = state.nextTrack,
-                packageName = state.activePackageName,
-                appLabel = state.activeAppLabel
-            )
-        }
     }
 
     private fun TrackItem.enrichWithCachedArt(): TrackItem {
@@ -631,10 +489,6 @@ object MusicStateHolder {
         return "title:${title.trim().lowercase()}"
     }
 
-    /**
-     * Opens the currently playing (or last connected) music app (YouTube Music, Spotify, Deezer, etc.).
-     * Falls back to FramePlay when no external player has been connected yet.
-     */
     fun openActivePlayer(context: Context) {
         ensureInitialized(context)
         val state = _playbackState.value

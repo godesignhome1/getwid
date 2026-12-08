@@ -281,8 +281,7 @@ fun MusicCarousel3CardWidget(
         scope.launch {
             isAnimatingSwap = true
             val seqBefore = state.transitionSequence
-            val isExternal = state.source != MediaSource.LOCAL_FILE
-            if (isExternal) {
+            if (state.source == MediaSource.SYSTEM_SESSION) {
                 onNext()
             }
             // Rotate entire carousel smoothly to the left (-1f): Right card glides into Center!
@@ -290,15 +289,17 @@ fun MusicCarousel3CardWidget(
                 targetValue = -1f,
                 animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
             )
-            if (!isExternal) {
+            if (state.source != MediaSource.SYSTEM_SESSION) {
                 onNext()
                 lastHandledSequence = seqBefore + 1L
             } else {
+                // Allow a brief moment for system MediaSession to publish the new track if needed
                 if (state.transitionSequence == seqBefore) {
                     delay(120L)
                 }
                 lastHandledSequence = state.transitionSequence
             }
+            // Snap seamlessly to 0f (the card that just arrived at Center is now state.currentTrack!)
             incomingSideDirection = +1
             incomingSideReveal.snapTo(0f)
             dragProgress.snapTo(0f)
@@ -315,8 +316,7 @@ fun MusicCarousel3CardWidget(
         scope.launch {
             isAnimatingSwap = true
             val seqBefore = state.transitionSequence
-            val isExternal = state.source != MediaSource.LOCAL_FILE
-            if (isExternal) {
+            if (state.source == MediaSource.SYSTEM_SESSION) {
                 onPrevious()
             }
             // Rotate entire carousel smoothly to the right (+1f): Left card glides into Center!
@@ -324,7 +324,7 @@ fun MusicCarousel3CardWidget(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
             )
-            if (!isExternal) {
+            if (state.source != MediaSource.SYSTEM_SESSION) {
                 onPrevious()
                 lastHandledSequence = seqBefore + 1L
             } else {
