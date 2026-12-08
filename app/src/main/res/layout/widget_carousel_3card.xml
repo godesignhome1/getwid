@@ -34,24 +34,24 @@
             android:orientation="horizontal"
             android:weightSum="100">
 
-            <!-- Left Card Zone (30%): Tap = Previous Track -->
+            <!-- Left Card Zone (27%): Tap = Previous Track -->
             <ImageView
                 android:id="@+id/widget_card_prev"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="30"
+                android:layout_weight="27"
                 android:background="@android:color/transparent"
                 android:clickable="true"
                 android:contentDescription="@string/cd_previous_track"
                 android:focusable="true"
                 android:src="@android:color/transparent" />
 
-            <!-- Center Card Zone (40%): Upper 68% = Open Player, Bottom 32% = Text (62%) + Play/Pause (38%) -->
+            <!-- Center Card Zone (46%): Upper 70% = Open Player, Bottom 30% = Text (64%) + Play/Pause (36%) -->
             <LinearLayout
                 android:id="@+id/widget_card_current"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="40"
+                android:layout_weight="46"
                 android:orientation="vertical"
                 android:weightSum="100">
 
@@ -59,7 +59,7 @@
                     android:id="@+id/widget_current_backdrop"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="68"
+                    android:layout_weight="70"
                     android:background="@android:color/transparent"
                     android:clickable="true"
                     android:contentDescription="@string/cd_album_cover"
@@ -70,7 +70,7 @@
                     android:id="@+id/widget_current_footer"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="32"
+                    android:layout_weight="30"
                     android:baselineAligned="false"
                     android:orientation="horizontal"
                     android:weightSum="100">
@@ -79,7 +79,7 @@
                         android:id="@+id/widget_current_text_area"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="62"
+                        android:layout_weight="64"
                         android:clickable="true"
                         android:focusable="true"
                         android:orientation="vertical">
@@ -107,7 +107,7 @@
                         android:id="@+id/widget_btn_play_pause"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="38"
+                        android:layout_weight="36"
                         android:background="@android:color/transparent"
                         android:clickable="true"
                         android:contentDescription="@string/cd_play_track"
@@ -116,12 +116,12 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Right Card Zone (30%): Tap = Next Track -->
+            <!-- Right Card Zone (27%): Tap = Next Track -->
             <ImageView
                 android:id="@+id/widget_card_next"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="30"
+                android:layout_weight="27"
                 android:background="@android:color/transparent"
                 android:clickable="true"
                 android:contentDescription="@string/cd_next_track"

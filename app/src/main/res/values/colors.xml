@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="surface_obsidian">#110F0E</color>
-    <color name="widget_amber_accent">#E8824A</color>
+    <color name="surface_obsidian">#0A0F1E</color>
+    <color name="widget_amber_accent">#38B6FF</color>
+    <color name="frameplay_cobalt">#1E32E1</color>
+    <color name="frameplay_azure">#2E81F3</color>
+    <color name="frameplay_cyan">#38B6FF</color>
 </resources>

@@ -20,6 +20,7 @@
     <string name="unknown_artist">Artista Desconhecido</string>
 
     <!-- Accessibility / Content Descriptions -->
+    <string name="cd_frameplay_logo">Logo do FramePlay</string>
     <string name="cd_album_cover">Capa da música</string>
     <string name="cd_previous_track">Música anterior</string>
     <string name="cd_play_track">Reproduzir música</string>

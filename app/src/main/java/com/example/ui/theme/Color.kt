@@ -2,26 +2,32 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Luxury Smoked-Glass & Warm Amber Studio Palette
-val ObsidianBackground = Color(0xFF110F0E)
-val StudioSurface = Color(0xFF191614)
-val StudioSurfaceHigh = Color(0xFF24201D)
-val StudioSurfaceHighest = Color(0xFF302A26)
-val StudioOutline = Color(0xFF3D3631)
-val StudioOutlineSubtle = Color(0xFF2A2420)
+// FramePlay Signature Electric Cobalt & Sky Cyan Palette (derived from the FramePlay logo)
+val MidnightBackground = Color(0xFF0A0F1E)
+val StudioSurface = Color(0xFF11182C)
+val StudioSurfaceHigh = Color(0xFF18223D)
+val StudioSurfaceHighest = Color(0xFF212E52)
+val StudioOutline = Color(0xFF304273)
+val StudioOutlineSubtle = Color(0xFF1D294A)
 
-val AmberPrimary = Color(0xFFE8824A)
-val AmberOnPrimary = Color(0xFF1E0D04)
-val AmberContainer = Color(0xFF472512)
-val AmberOnContainer = Color(0xFFFFD6BD)
+// Direct logo brand anchors
+val RoyalCobaltBrand = Color(0xFF1E32E1)
+val AzureCardBrand = Color(0xFF2E81F3)
 
-val GoldSecondary = Color(0xFFF0BE86)
-val GoldOnSecondary = Color(0xFF261708)
-val GoldContainer = Color(0xFF3D2E20)
-val GoldOnContainer = Color(0xFFFCE4C7)
+// Material 3 primary / secondary / tertiary tokens tuned for crisp dark-mode contrast
+val CyanPrimary = Color(0xFF38B6FF)
+val CyanOnPrimary = Color(0xFF041C33)
+val CobaltPrimaryContainer = Color(0xFF162C8A)
+val CobaltOnPrimaryContainer = Color(0xFFD9F0FF)
 
-val TerracottaTertiary = Color(0xFFD9644A)
-val WarmIvoryText = Color(0xFFF6F1EC)
-val WarmStoneMuted = Color(0xFFA99E95)
-val StatusEmerald = Color(0xFF5AD18E)
-val StatusEmeraldBg = Color(0xFF183324)
+val AzureSecondary = Color(0xFF5FA3FF)
+val AzureOnSecondary = Color(0xFF061E40)
+val AzureContainer = Color(0xFF163870)
+val AzureOnContainer = Color(0xFFD6E9FF)
+
+val PeriwinkleTertiary = Color(0xFF839BFF)
+val IceWhiteText = Color(0xFFF1F6FF)
+val CoolSlateMuted = Color(0xFF97A9CC)
+
+val StatusEmerald = Color(0xFF4ADE80)
+val StatusEmeraldBg = Color(0xFF103126)

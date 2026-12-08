@@ -44,18 +44,19 @@ object CarouselWidgetRenderer {
     const val SIDE_W = 196
     const val SIDE_H = 244
 
-    // Unified proportional 3-card carousel canvas (~630 KB ARGB_8888, safely under 1 MB Binder limit)
-    // Extra 13px vertical padding top/bottom ensures the soft blurred shadow never clips or forms hard edges
-    const val CAROUSEL_W = 540
-    const val CAROUSEL_H = 292
+    // Tightly framed proportional 3-card carousel canvas (~543 KB ARGB_8888, safely under 1 MB Binder limit)
+    // Minimal 3px horizontal margin lets the 3 cards fill almost 100% of the widget's horizontal area,
+    // while 8px vertical margin keeps the soft blurred shadow feathering cleanly without clipping.
+    const val CAROUSEL_W = 486
+    const val CAROUSEL_H = 286
     const val CAROUSEL_ASPECT = CAROUSEL_W.toFloat() / CAROUSEL_H.toFloat()
 
     // Individual pre-rendered card dimensions:
-    // inset=10 -> art=200x200 (exact 1:1 square!), footer=56 -> 220x266
-    const val CARD_W = 220
-    const val CARD_H = 266
-    private const val SIDE_SCALE = 0.80f
-    private const val SIDE_OFFSET_X = 154f
+    // inset=10 -> art=204x204 (exact 1:1 square!), footer=56 -> 224x270
+    const val CARD_W = 224
+    const val CARD_H = 270
+    private const val SIDE_SCALE = 0.82f
+    private const val SIDE_OFFSET_X = 148f
 
     data class CarouselTransitionAssets(
         val oldPrevSide: Bitmap,
@@ -257,13 +258,13 @@ object CarouselWidgetRenderer {
 
         if (drawShadow) {
             // Soft feathered ambient elevation shadow (never a hard dark border!)
-            val shadowAlpha = ((alpha / 255f) * 54f).roundToInt().coerceIn(0, 60)
-            val blurRadius = (10f * scale).coerceAtLeast(4f)
+            val shadowAlpha = ((alpha / 255f) * 50f).roundToInt().coerceIn(0, 56)
+            val blurRadius = (7f * scale).coerceAtLeast(3.5f)
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(shadowAlpha, 0, 0, 0)
                 maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
             }
-            val shadowRect = RectF(dst.left + 2f, dst.top + 4f, dst.right - 2f, dst.bottom + 5f)
+            val shadowRect = RectF(dst.left + 2f, dst.top + 2.5f, dst.right - 2f, dst.bottom + 3.5f)
             val scaledCorner = cornerRadiusPx * scale
             canvas.drawRoundRect(shadowRect, scaledCorner, scaledCorner, shadowPaint)
         }
@@ -436,7 +437,7 @@ object CarouselWidgetRenderer {
         canvas.drawRect(cardRect, veilPaint)
 
         // 3. Crisp 1:1 square rounded album cover photo in the upper area
-        val inset = w * 0.04545f // 10px on 220px width -> exact 200x200 (1:1) artwork
+        val inset = w * 0.04464f // 10px on 224px width -> exact 204x204 (1:1) artwork
         val artSize = w - inset * 2f
         val photoRect = RectF(
             inset,
@@ -616,7 +617,7 @@ object CarouselWidgetRenderer {
         }
         canvas.drawRect(cardRect, sheenPaint)
 
-        val inset = w * 0.04545f
+        val inset = w * 0.04464f
         val artSize = w - inset * 2f
         val photoRect = RectF(
             inset,
